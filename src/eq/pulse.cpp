@@ -99,7 +99,7 @@ Value rcosdesign(keel::f64 beta, keel::i32 span, keel::i32 sps,
     Value r = Value::matrix(1, N, ValueType::DOUBLE, mr);
     (void)keel::comm::rcos_design(beta, keel::as<keel::usize>(span),
                                   keel::as<keel::usize>(sps),
-                                  rrc ? keel::comm::RcosShape::kSqrt : keel::comm::RcosShape::kNormal,
+                                  rrc ? keel::comm::RcosShape::Sqrt : keel::comm::RcosShape::Normal,
                                   {r.doubleDataMut(), N});
     return r;
 }

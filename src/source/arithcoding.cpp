@@ -54,11 +54,14 @@ Value arithenco(const Value &seq, const Value &counts, keel::Allocator *mr)
         if (!(sd > 0.0) || keel::floor(sd) != sd || keel::as<keel::usize>(sd) > K)
             throw Error("arithenco: symbol out of range [1, length(counts)]",
                         0, 0, "arithenco", "", "numkit:arithenco:Sym");
-        svec[k] = keel::as<keel::usize>(sd);
+        svec[k] = keel::as<keel::usize>(sd) - 1u;
     }
 
-    keel::Array<keel::u8> bits(scratch.allocator());
-    (void)keel::comm::arith_encode(svec.as_ref(), cnt.as_ref(), bits, scratch.allocator());
+    auto bitsRes = keel::comm::arith_encode(svec.as_ref(), cnt.as_ref(), scratch.allocator());
+    if (!bitsRes.is_ok())
+        throw Error("arithenco: failed to encode sequence",
+                    0, 0, "arithenco", "", "numkit:arithenco:Encode");
+    const auto &bits = *bitsRes;
 
     const bool row = isRow(seq);
     const keel::usize L = bits.size();
@@ -99,7 +102,7 @@ Value arithdeco(const Value &code, const Value &counts, keel::usize len, keel::A
     const bool row = isRow(code);
     Value out = Value::matrix(row ? 1 : len, row ? len : 1, ValueType::DOUBLE, mr);
     keel::f64 *o = out.doubleDataMut();
-    for (keel::usize i = 0; i < len; ++i) o[i] = keel::as<keel::f64>(dseq[i]);
+    for (keel::usize i = 0; i < len; ++i) o[i] = keel::as<keel::f64>(dseq[i] + 1u);
     return out;
 }
 

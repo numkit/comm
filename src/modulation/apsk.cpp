@@ -36,9 +36,11 @@ void apsk_argcheck(keel::ArrayRef<keel::usize> M, keel::ArrayRef<keel::f64> radi
                     0, 0, fn, "", keel::format("numkit:{}:MappingLen", fn));
 }
 
-keel::Array<keel::f64> readPhases(const Value &v, keel::Allocator *alloc)
+keel::Array<keel::f64> readPhases(const Value &v, keel::usize numRings, keel::Allocator *alloc)
 {
     const keel::usize n = v.numel();
+    if (n == 0) return keel::Array<keel::f64>(alloc);
+    if (n == 1 && numRings > 1) return keel::Array<keel::f64>(numRings, v.elemAsDouble(0), alloc);
     keel::Array<keel::f64> out(n, 0.0, alloc);
     for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
     return out;
@@ -71,9 +73,12 @@ Value apskmod(const Value &x, keel::ArrayRef<keel::usize> M, keel::ArrayRef<keel
     for (keel::usize m : M) Ntot += m;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto phases = readPhases(phaseoffset_v, scratch.allocator());
-    keel::Array<keel::c64> C(scratch.allocator());
-    (void)keel::comm::apsk_constellation(M, radii, phases.as_ref(), C, scratch.allocator());
+    const auto phases = readPhases(phaseoffset_v, M.size(), scratch.allocator());
+    auto cRes = keel::comm::apsk_constellation(M, radii, phases.as_ref(), scratch.allocator());
+    if (!cRes.is_ok())
+        throw Error("apskmod: invalid APSK constellation parameters",
+                    0, 0, "apskmod", "", "numkit:apskmod:InvalidConstellation");
+    const auto &C = *cRes;
 
     const auto mapping = readMapping(mapping_v, Ntot, scratch.allocator());
     keel::Array<keel::c64> mapped_C(Ntot, keel::c64(0.0, 0.0), scratch.allocator());
@@ -105,9 +110,12 @@ Value apskdemod(const Value &y, keel::ArrayRef<keel::usize> M, keel::ArrayRef<ke
     for (keel::usize m : M) Ntot += m;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto phases = readPhases(phaseoffset_v, scratch.allocator());
-    keel::Array<keel::c64> C(scratch.allocator());
-    (void)keel::comm::apsk_constellation(M, radii, phases.as_ref(), C, scratch.allocator());
+    const auto phases = readPhases(phaseoffset_v, M.size(), scratch.allocator());
+    auto cRes = keel::comm::apsk_constellation(M, radii, phases.as_ref(), scratch.allocator());
+    if (!cRes.is_ok())
+        throw Error("apskdemod: invalid APSK constellation parameters",
+                    0, 0, "apskdemod", "", "numkit:apskdemod:InvalidConstellation");
+    const auto &C = *cRes;
     const auto mapping = readMapping(mapping_v, Ntot, scratch.allocator());
 
     const keel::usize Ny = y.numel();

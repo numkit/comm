@@ -253,18 +253,19 @@ Value berawgn(const Value &EbNo_dB, keel::StringRef mod, keel::i32 M,
               keel::Allocator *mr)
 {
     berawgn_argcheck(EbNo_dB, mod, M);
-    keel::comm::AwgnMod awgn_mod = keel::comm::AwgnMod::kPsk;
+    keel::comm::AwgnMod awgn_mod = keel::comm::AwgnMod::Psk;
     bool valid_mod = true;
-    if (mod == "psk")       awgn_mod = keel::comm::AwgnMod::kPsk;
-    else if (mod == "qam")  awgn_mod = keel::comm::AwgnMod::kQam;
-    else if (mod == "pam")  awgn_mod = keel::comm::AwgnMod::kPam;
-    else if (mod == "fsk")  awgn_mod = keel::comm::AwgnMod::kFsk;
-    else if (mod == "dpsk") awgn_mod = keel::comm::AwgnMod::kDpsk;
+    if (mod == "psk")       awgn_mod = keel::comm::AwgnMod::Psk;
+    else if (mod == "qam")  awgn_mod = keel::comm::AwgnMod::Qam;
+    else if (mod == "pam")  awgn_mod = keel::comm::AwgnMod::Pam;
+    else if (mod == "fsk")  awgn_mod = keel::comm::AwgnMod::Fsk;
+    else if (mod == "dpsk") awgn_mod = keel::comm::AwgnMod::Dpsk;
     else                    valid_mod = false;
 
     return elementwise(mr, EbNo_dB, [=](keel::f64 dB) {
         if (!valid_mod) return keel::Limits<keel::f64>::quiet_nan();
-        return keel::comm::ber_awgn(dB, awgn_mod, M);
+        const auto r = keel::comm::ber_awgn(dB, awgn_mod, M);
+        return r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan();
     });
 }
 
@@ -277,7 +278,8 @@ Value noisebw(const Value &num, const Value &den, keel::i32 Nsamp,
     keel::Array<keel::f64> bn(Mn, mr), an(Md, mr);
     for (keel::usize i = 0; i < Mn; ++i) bn[i] = num.elemAsDouble(i);
     for (keel::usize i = 0; i < Md; ++i) an[i] = den.elemAsDouble(i);
-    return Value::scalar(keel::comm::noise_bw(bn.as_ref(), an.as_ref(), Nsamp, fs), mr);
+    const auto r = keel::comm::noise_bw(bn.as_ref(), an.as_ref(), Nsamp, fs);
+    return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
 }
 
 keel::Tuple<Value, Value>

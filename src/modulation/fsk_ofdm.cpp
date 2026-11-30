@@ -20,8 +20,8 @@ namespace {
 
 keel::comm::SymbolOrder parseOrder(keel::StringRef order)
 {
-    return (order == "bin") ? keel::comm::SymbolOrder::kBinary
-                            : keel::comm::SymbolOrder::kGray;
+    return (order == "bin") ? keel::comm::SymbolOrder::Binary
+                            : keel::comm::SymbolOrder::Gray;
 }
 
 void fsk_argcheck(keel::i32 M, keel::f64 freq_sep, keel::i32 nsamp, keel::f64 fs, const char *fn)
@@ -106,9 +106,11 @@ Value ofdmmod(const Value &in, keel::i32 nfft, keel::i32 cplen, keel::Allocator 
         for (keel::usize i = 0; i < nin; ++i) in_c[i] = keel::c64(in.elemAsDouble(i), 0.0);
     }
 
-    (void)keel::comm::ofdm_mod(in_c.as_ref(), nfft_u, nsym, cp_u,
-                               keel::MutArrayRef<keel::c64>(out.complexDataMut(), nout),
-                               scratch.allocator());
+    (void)keel::comm::ofdm_mod(
+        keel::MatRef<keel::c64>(in_c.as_ref(), nfft_u, nsym),
+        cp_u,
+        keel::MutArrayRef<keel::c64>(out.complexDataMut(), nout),
+        scratch.allocator());
     return out;
 }
 
@@ -140,9 +142,13 @@ Value ofdmdemod(const Value &in, keel::i32 nfft, keel::i32 cplen, keel::i32 symo
         for (keel::usize i = 0; i < nsamps; ++i) in_c[i] = keel::c64(in.elemAsDouble(i), 0.0);
     }
 
-    (void)keel::comm::ofdm_demod(in_c.as_ref(), nfft_u, nsym, cp_u, keel::as<keel::usize>(symoffset),
-                                 keel::MutArrayRef<keel::c64>(out.complexDataMut(), nfft_u * nsym),
-                                 scratch.allocator());
+    (void)keel::comm::ofdm_demod(
+        in_c.as_ref(),
+        cp_u,
+        keel::as<keel::usize>(symoffset),
+        keel::MutMatRef<keel::c64>(
+            keel::MutArrayRef<keel::c64>(out.complexDataMut(), nfft_u * nsym), nfft_u, nsym),
+        scratch.allocator());
     return out;
 }
 

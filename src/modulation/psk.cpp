@@ -20,8 +20,8 @@ namespace numkit::comm {
 namespace {
 
 keel::comm::SymbolOrder parseOrder(keel::StringRef order) {
-    return (order == "bin") ? keel::comm::SymbolOrder::kBinary
-                            : keel::comm::SymbolOrder::kGray;
+    return (order == "bin") ? keel::comm::SymbolOrder::Binary
+                            : keel::comm::SymbolOrder::Gray;
 }
 
 Value alloc_complex_like(keel::Allocator *mr, const Value &x) {

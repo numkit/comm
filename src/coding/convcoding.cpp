@@ -85,12 +85,12 @@ Value poly2trellis(const Value &constraintLength, const Value &codeGenerator, ke
     for (keel::usize i = 0; i < n; ++i)
         gens[i] = keel::as<keel::u64>(codeGenerator.elemAsDouble(i));
 
-    keel::comm::Trellis tr;
-    const auto st = keel::comm::poly2trellis(keel::as<keel::i32>(K), gens.as_ref(), tr,
-                                             scratch.allocator());
-    if (st != keel::comm::CommStatus::kOk)
+    auto trRes = keel::comm::poly2trellis(keel::as<keel::i32>(K), gens.as_ref(),
+                                          scratch.allocator());
+    if (!trRes.is_ok())
         throw Error("poly2trellis: CodeGenerator entries must be octal numbers (digits 0-7)",
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:octal");
+    const auto &tr = *trRes;
 
     Value ns = Value::matrix(tr.num_states, tr.num_input_symbols, ValueType::DOUBLE, mr);
     Value ou = Value::matrix(tr.num_states, tr.num_input_symbols, ValueType::DOUBLE, mr);
@@ -120,13 +120,16 @@ Value convenc(const Value &msg, const Value &trellis, keel::Allocator *mr)
     const bool col = (msg.dims().cols() == 1 && msg.dims().rows() > 1);
     Value out = col ? Value::matrix(outLen, 1, ValueType::DOUBLE, mr)
                     : Value::matrix(1, outLen, ValueType::DOUBLE, mr);
-    if (outLen == 0) return out;
+    if (outLen == 0 || tb.numStates == 0) return out;
 
     keel::Array<keel::u8> in_bits(L, 0u, scratch.allocator());
     for (keel::usize i = 0; i < L; ++i) in_bits[i] = (msg.elemAsDouble(i) != 0.0) ? 1u : 0u;
     keel::Array<keel::u8> out_bits(outLen, 0u, scratch.allocator());
-    (void)keel::comm::convenc(in_bits.as_ref(), tb.nextStates.as_ref(), tb.outputs.as_ref(),
-                              tb.numStates, tb.n, out_bits.as_mut_ref());
+    (void)keel::comm::convenc(
+        in_bits.as_ref(),
+        keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
+        keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
+        tb.n, out_bits.as_mut_ref());
 
     keel::f64 *od = out.doubleDataMut();
     for (keel::usize i = 0; i < outLen; ++i) od[i] = keel::as<keel::f64>(out_bits[i]);
@@ -163,14 +166,16 @@ Value vitdec(const Value &code, const Value &trellis, keel::i64 /*tblen*/,
     const bool col = (code.dims().cols() == 1 && code.dims().rows() > 1);
     Value out = col ? Value::matrix(L, 1, ValueType::DOUBLE, mr)
                     : Value::matrix(1, L, ValueType::DOUBLE, mr);
-    if (L == 0) return out;
+    if (L == 0 || tb.numStates == 0) return out;
 
     keel::Array<keel::u8> in_bits(total, 0u, scratch.allocator());
     for (keel::usize i = 0; i < total; ++i) in_bits[i] = (code.elemAsDouble(i) != 0.0) ? 1u : 0u;
     keel::Array<keel::u8> out_bits(L, 0u, scratch.allocator());
-    (void)keel::comm::vitdec_hard(in_bits.as_ref(), tb.nextStates.as_ref(), tb.outputs.as_ref(),
-                                  tb.numStates, tb.n, mode == "term", out_bits.as_mut_ref(),
-                                  scratch.allocator());
+    (void)keel::comm::vitdec_hard(
+        in_bits.as_ref(),
+        keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
+        keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
+        tb.n, mode == "term", out_bits.as_mut_ref(), scratch.allocator());
 
     keel::f64 *od = out.doubleDataMut();
     for (keel::usize i = 0; i < L; ++i) od[i] = keel::as<keel::f64>(out_bits[i]);

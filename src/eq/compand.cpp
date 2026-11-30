@@ -55,8 +55,8 @@ Value compand(const Value &x, keel::f64 param, keel::f64 V,
     const bool isCompress = method.contains("compressor");
 
     const auto mode = isMu
-        ? (isCompress ? keel::comm::CompandMode::kMuCompress : keel::comm::CompandMode::kMuExpand)
-        : (isCompress ? keel::comm::CompandMode::kACompress  : keel::comm::CompandMode::kAExpand);
+        ? (isCompress ? keel::comm::CompandMode::MuCompress : keel::comm::CompandMode::MuExpand)
+        : (isCompress ? keel::comm::CompandMode::ACompress  : keel::comm::CompandMode::AExpand);
 
     Value out = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
     const keel::usize N = x.numel();

@@ -23,7 +23,7 @@ namespace {
 Value packRow(keel::ArrayRef<keel::f64> v, keel::Allocator *mr)
 {
     Value out = Value::matrix(1, v.size(), ValueType::DOUBLE, mr);
-    if (!v.empty()) keel::copy_n(out.doubleDataMut(), v.data(), v.size());
+    if (!v.empty()) keel::copy_n(v.data(), v.size(), out.doubleDataMut());
     return out;
 }
 
@@ -45,28 +45,26 @@ DpcmOptResult dpcmopt(const Value &training_set, keel::i32 ord,
     keel::Array<keel::f64> x(N, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < N; ++i) x[i] = training_set.elemAsDouble(i);
 
-    keel::Array<keel::f64> init_cb(scratch.allocator());
-    keel::usize init_k = 0;
-    if (!ini_codebook.isEmpty()) {
-        if (ini_codebook.numel() == 1) {
-            const keel::i64 K = keel::as<keel::i64>(keel::floor(ini_codebook.toScalar()));
-            if (K < 1)
-                throw Error("lloyds: ini_codebook count must be positive",
-                            0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
-            init_k = keel::as<keel::usize>(K);
-        } else {
-            init_cb.resize(ini_codebook.numel());
-            for (keel::usize i = 0; i < ini_codebook.numel(); ++i)
-                init_cb[i] = ini_codebook.elemAsDouble(i);
-        }
+    keel::Result<keel::comm::DpcmOptResult> optRes = keel::ErrorCode::InvalidArgument;
+    if (ini_codebook.isEmpty()) {
+        optRes = keel::comm::dpcm_opt(x.as_ref(), ord, scratch.allocator());
+    } else if (ini_codebook.numel() == 1) {
+        const keel::i64 K = keel::as<keel::i64>(keel::floor(ini_codebook.toScalar()));
+        if (K < 1)
+            throw Error("lloyds: ini_codebook count must be positive",
+                        0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
+        optRes = keel::comm::dpcm_opt(x.as_ref(), ord, keel::as<keel::usize>(K),
+                                      scratch.allocator());
+    } else {
+        keel::Array<keel::f64> init_cb(ini_codebook.numel(), 0.0, scratch.allocator());
+        for (keel::usize i = 0; i < ini_codebook.numel(); ++i)
+            init_cb[i] = ini_codebook.elemAsDouble(i);
+        optRes = keel::comm::dpcm_opt(x.as_ref(), ord, init_cb.as_ref(), scratch.allocator());
     }
-
-    keel::comm::DpcmOptResult res;
-    const auto st = keel::comm::dpcm_opt(x.as_ref(), ord, init_cb.as_ref(), init_k, res,
-                                         scratch.allocator());
-    if (st != keel::comm::CommStatus::kOk)
+    if (!optRes.is_ok())
         throw Error("lloyds: training set must span a positive range",
                     0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
+    const auto &res = *optRes;
 
     DpcmOptResult out;
     out.predictor = packRow(res.predictor.as_ref(), mr);

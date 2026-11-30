@@ -93,8 +93,11 @@ huffmandict(const Value &symbols, const Value &probs, keel::Allocator *mr)
     keel::Array<keel::f64> pv(K, 0.0, scratch.allocator());
     for (keel::usize k = 0; k < K; ++k) pv[k] = probs.elemAsDouble(k);
 
-    keel::comm::HuffmanDict hd;
-    (void)keel::comm::huffman_dict(pv.as_ref(), hd, scratch.allocator());
+    auto hdRes = keel::comm::huffman_dict(pv.as_ref(), scratch.allocator());
+    if (!hdRes.is_ok())
+        throw Error("huffmandict: invalid probabilities",
+                    0, 0, "huffmandict", "", "numkit:huffmandict:InvalidProb");
+    const auto &hd = *hdRes;
 
     Value dict = Value::cell(K, 2, mr);
     for (keel::usize k = 0; k < K; ++k) {
@@ -133,9 +136,12 @@ Value huffmanenco(const Value &sig, const Value &dict, keel::Allocator *mr)
                         0, 0, "huffmanenco", "", "numkit:huffmanenco:UnknownSym");
     }
 
-    keel::Array<keel::u8> encoded(scratch.allocator());
-    (void)keel::comm::huffman_encode(sym_idx.as_ref(), fd.offsets.as_ref(), fd.bits.as_ref(),
-                                     encoded, scratch.allocator());
+    auto encRes = keel::comm::huffman_encode(sym_idx.as_ref(), fd.offsets.as_ref(),
+                                             fd.bits.as_ref(), scratch.allocator());
+    if (!encRes.is_ok())
+        throw Error("huffmanenco: failed to encode symbols",
+                    0, 0, "huffmanenco", "", "numkit:huffmanenco:Encode");
+    const auto &encoded = *encRes;
 
     const bool row = isRowOriented(sig);
     const keel::usize M = encoded.size();
@@ -160,12 +166,12 @@ Value huffmandeco(const Value &bits, const Value &dict, keel::Allocator *mr)
         bvec[i] = keel::as<keel::u8>(v);
     }
 
-    keel::Array<keel::usize> syms(scratch.allocator());
-    const auto st = keel::comm::huffman_decode(bvec.as_ref(), fd.offsets.as_ref(), fd.bits.as_ref(),
-                                               syms, scratch.allocator());
-    if (st != keel::comm::CommStatus::kOk)
+    auto symsRes = keel::comm::huffman_decode(bvec.as_ref(), fd.offsets.as_ref(),
+                                              fd.bits.as_ref(), scratch.allocator());
+    if (!symsRes.is_ok())
         throw Error("huffmandeco: bit pattern does not match dict",
                     0, 0, "huffmandeco", "", "numkit:huffmandeco:NoMatch");
+    const auto &syms = *symsRes;
 
     const bool row = isRowOriented(bits);
     const keel::usize M = syms.size();

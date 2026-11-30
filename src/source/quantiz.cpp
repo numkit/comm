@@ -64,9 +64,10 @@ quantiz(const Value &sig, const Value &partition, const Value &codebook, keel::A
     const bool row = isRow(sig);
     Value indx = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
     Value quantv = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    keel::f64 distor = 0.0;
-    (void)keel::comm::quantiz(sv.as_ref(), pv.as_ref(), cv.as_ref(), idx.as_mut_ref(),
-                              keel::MutArrayRef<keel::f64>(quantv.doubleDataMut(), N), distor);
+    const auto distRes = keel::comm::quantiz(
+        sv.as_ref(), pv.as_ref(), cv.as_ref(), idx.as_mut_ref(),
+        keel::MutArrayRef<keel::f64>(quantv.doubleDataMut(), N));
+    const keel::f64 distor = distRes.is_ok() ? *distRes : keel::Limits<keel::f64>::quiet_nan();
 
     keel::f64 *oi = indx.doubleDataMut();
     for (keel::usize i = 0; i < N; ++i) oi[i] = keel::as<keel::f64>(idx[i]);

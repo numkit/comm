@@ -24,7 +24,7 @@ namespace {
 Value vecToRow(keel::Allocator *mr, keel::ArrayRef<keel::f64> v)
 {
     Value out = Value::matrix(1, v.size(), ValueType::DOUBLE, mr);
-    if (!v.empty()) keel::copy_n(out.doubleDataMut(), v.data(), v.size());
+    if (!v.empty()) keel::copy_n(v.data(), v.size(), out.doubleDataMut());
     return out;
 }
 
@@ -52,8 +52,7 @@ lloyds(const Value &training_set, const Value &ini_codebook, keel::f64 tol, keel
         throw Error("lloyds: training set must span a positive range",
                     0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
 
-    keel::Array<keel::f64> init_cb(scratch.allocator());
-    keel::usize init_k = 0;
+    keel::Result<keel::comm::LloydsResult> llRes = keel::ErrorCode::InvalidArgument;
     if (ini_codebook.numel() == 0) {
         throw Error("lloyds: ini_codebook must have at least 1 entry",
                     0, 0, "lloyds", "", "numkit:lloyds:InvalidINI_CODEBOOK");
@@ -62,16 +61,19 @@ lloyds(const Value &training_set, const Value &ini_codebook, keel::f64 tol, keel
         if (K < 1)
             throw Error("lloyds: ini_codebook count must be positive",
                         0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
-        init_k = keel::as<keel::usize>(K);
+        llRes = keel::comm::lloyds(training.as_ref(), keel::as<keel::usize>(K), tol,
+                                   scratch.allocator());
     } else {
-        init_cb.resize(ini_codebook.numel());
+        keel::Array<keel::f64> init_cb(ini_codebook.numel(), 0.0, scratch.allocator());
         for (keel::usize i = 0; i < ini_codebook.numel(); ++i)
             init_cb[i] = ini_codebook.elemAsDouble(i);
+        llRes = keel::comm::lloyds(training.as_ref(), init_cb.as_ref(), tol,
+                                   scratch.allocator());
     }
-
-    keel::comm::LloydsResult res;
-    (void)keel::comm::lloyds(training.as_ref(), init_cb.as_ref(), init_k, tol, res,
-                             scratch.allocator());
+    if (!llRes.is_ok())
+        throw Error("lloyds: invalid initial codebook or parameters",
+                    0, 0, "lloyds", "", "numkit:lloyds:InvalidINI_CODEBOOK");
+    const auto &res = *llRes;
     return {vecToRow(mr, res.partition.as_ref()), vecToRow(mr, res.codebook.as_ref()),
             res.distortion, res.rel_distortion};
 }

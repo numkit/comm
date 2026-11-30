@@ -20,8 +20,8 @@ namespace numkit::comm {
 namespace {
 
 keel::comm::SymbolOrder parseOrder(keel::StringRef order) {
-    return (order == "bin") ? keel::comm::SymbolOrder::kBinary
-                            : keel::comm::SymbolOrder::kGray;
+    return (order == "bin") ? keel::comm::SymbolOrder::Binary
+                            : keel::comm::SymbolOrder::Gray;
 }
 
 Value alloc_double_like(keel::Allocator *mr, const Value &x) {
@@ -149,15 +149,17 @@ Value modnorm(const Value &ref, keel::StringRef type, keel::f64 target, keel::Al
     modnorm_argcheck(ref, type, target);
     const keel::usize N = ref.numel();
     if (N == 0) return Value::scalar(1.0, mr);
-    const auto mode = (type == "avpow") ? keel::comm::NormMode::kAveragePower
-                                        : keel::comm::NormMode::kPeakPower;
+    const auto mode = (type == "avpow") ? keel::comm::NormMode::AveragePower
+                                        : keel::comm::NormMode::PeakPower;
     if (ref.type() == ValueType::COMPLEX) {
-        return Value::scalar(keel::comm::modnorm({ref.complexData(), N}, mode, target), mr);
+        const auto r = keel::comm::modnorm({ref.complexData(), N}, mode, target);
+        return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::c64> c(N, scratch.allocator());
     for (keel::usize i = 0; i < N; ++i) c[i] = keel::c64(ref.elemAsDouble(i), 0.0);
-    return Value::scalar(keel::comm::modnorm(c, mode, target), mr);
+    const auto r = keel::comm::modnorm(c, mode, target);
+    return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
 }
 
 } // namespace numkit::comm

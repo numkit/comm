@@ -84,15 +84,16 @@ void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k,
             throw Error(keel::format("{}: generator matrix must be K x N", who),
                         0, 0, who, "", keel::format("numkit:{}:gendims", who));
         gen_col = readBitsColMajor(opt, alloc);
-        const auto st = keel::comm::gen2par(gen_col.as_ref(), keel::as<keel::usize>(k),
-                                            keel::as<keel::usize>(n), h_col, alloc);
-        if (st == keel::comm::CommStatus::kNotSystematic)
+        const keel::usize ku = keel::as<keel::usize>(k);
+        const keel::usize nu = keel::as<keel::usize>(n);
+        h_col.resize((nu - ku) * nu, 0u);
+        const auto err = keel::comm::gen2par(
+            keel::MatRef<keel::u8>(gen_col.as_ref(), ku, nu),
+            keel::MutMatRef<keel::u8>(h_col.as_mut_ref(), nu - ku, nu));
+        if (!err.is_ok())
             throw Error(keel::format("{}: neither the first nor the last r "
                         "columns form an identity matrix (input not systematic)", who),
                         0, 0, who, "", keel::format("numkit:{}:notsystematic", who));
-        if (st != keel::comm::CommStatus::kOk)
-            throw Error(keel::format("{}: input must be r×c with r < c", who),
-                        0, 0, who, "", keel::format("numkit:{}:shape", who));
     } else { // cyclic
         Value gp = opt;
         if (opt.isEmpty()) {
@@ -119,9 +120,11 @@ Value gen2par(const Value &mat, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto bits = readBitsColMajor(mat, scratch.allocator());
-    keel::Array<keel::u8> out_bits(scratch.allocator());
-    const auto st = keel::comm::gen2par(bits.as_ref(), r, c, out_bits, scratch.allocator());
-    if (st == keel::comm::CommStatus::kNotSystematic)
+    keel::Array<keel::u8> out_bits((c - r) * c, 0u, scratch.allocator());
+    const auto err = keel::comm::gen2par(
+        keel::MatRef<keel::u8>(bits.as_ref(), r, c),
+        keel::MutMatRef<keel::u8>(out_bits.as_mut_ref(), c - r, c));
+    if (!err.is_ok())
         throw Error("gen2par: neither the first nor the last r "
                     "columns form an identity matrix (input not systematic)",
                     0, 0, "gen2par", "", "numkit:gen2par:notsystematic");
@@ -153,8 +156,11 @@ HammgenResult hammgen(keel::i64 m, const Value &primPoly, keel::Allocator *mr)
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::comm::BlockCodeMatrices bm;
-    (void)keel::comm::hammgen(keel::as<keel::i32>(m), pmask, bm, scratch.allocator());
+    auto bmRes = keel::comm::hammgen(keel::as<keel::i32>(m), pmask, scratch.allocator());
+    if (!bmRes.is_ok())
+        throw Error("hammgen: P must be a valid primitive polynomial",
+                    0, 0, "hammgen", "", "numkit:hammgen:P");
+    const auto &bm = *bmRes;
 
     HammgenResult res;
     res.h = packBitsColMajor(bm.h.as_ref(), keel::as<keel::usize>(m), bm.n, mr);
@@ -174,18 +180,17 @@ Value cyclpoly(keel::i64 n, keel::i64 k, keel::StringRef opt, keel::Allocator *m
                     0, 0, "cyclpoly", "", "numkit:cyclpoly:K");
 
     const keel::String o = toLower(opt);
-    keel::comm::CyclPolyMode mode = keel::comm::CyclPolyMode::kAll;
-    if (o.empty()) mode = keel::comm::CyclPolyMode::kFirst;
-    else if (o.starts_with("mi")) mode = keel::comm::CyclPolyMode::kMin;
-    else if (o.starts_with("ma")) mode = keel::comm::CyclPolyMode::kMax;
+    keel::comm::CyclPolyMode mode = keel::comm::CyclPolyMode::All;
+    if (o.empty()) mode = keel::comm::CyclPolyMode::First;
+    else if (o.starts_with("mi")) mode = keel::comm::CyclPolyMode::Min;
+    else if (o.starts_with("ma")) mode = keel::comm::CyclPolyMode::Max;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::comm::CyclPolyResult res;
-    (void)keel::comm::cyclpoly(keel::as<keel::i32>(n), keel::as<keel::i32>(k), mode, res,
-                               scratch.allocator());
-    if (res.num_polys == 0)
+    auto cpRes = keel::comm::cyclpoly(keel::as<keel::i32>(n), keel::as<keel::i32>(k), mode,
+                                      scratch.allocator());
+    if (!cpRes.is_ok() || cpRes->num_polys == 0)
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);
-    return packBitsColMajor(res.rows_col_major.as_ref(), res.num_polys, res.poly_len, mr);
+    return packBitsColMajor(cpRes->polys.as_ref(), cpRes->num_polys, cpRes->poly_len, mr);
 }
 
 CyclgenResult cyclgen(keel::i64 n, const Value &genpoly, keel::StringRef opt, keel::Allocator *mr)
@@ -208,12 +213,12 @@ CyclgenResult cyclgen(keel::i64 n, const Value &genpoly, keel::StringRef opt, ke
                     0, 0, "cyclgen", "", "numkit:cyclgen:N");
 
     const bool systematic = !toLower(opt).contains("no");
-    keel::comm::BlockCodeMatrices bm;
-    const auto st = keel::comm::cyclgen(keel::as<keel::i32>(n), p.as_ref(), systematic, bm,
-                                        scratch.allocator());
-    if (st != keel::comm::CommStatus::kOk)
+    auto bmRes = keel::comm::cyclgen(keel::as<keel::i32>(n), p.as_ref(), systematic,
+                                     scratch.allocator());
+    if (!bmRes.is_ok())
         throw Error("cyclgen: generator polynomial must divide x^N - 1",
                     0, 0, "cyclgen", "", "numkit:cyclgen:P2");
+    const auto &bm = *bmRes;
 
     CyclgenResult res;
     res.h = packBitsColMajor(bm.h.as_ref(), bm.n - bm.k, bm.n, mr);
@@ -261,7 +266,7 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
                             0, 0, "encode", "", "numkit:encode:msgint");
             const keel::u64 xi = keel::as<keel::u64>(x);
             for (keel::usize p = 0; p < K; ++p)
-                msg_words[w * K + p] = keel::as<keel::u8>((xi >> p) & 1ULL);
+                msg_words[p * numWords + w] = keel::as<keel::u8>((xi >> p) & 1ULL);
         }
     } else {
         for (keel::usize i = 0; i < nel; ++i) {
@@ -276,8 +281,11 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
             if (added) added = k - added;
             numWords = (nel + keel::as<keel::usize>(added)) / K;
             msg_words.resize(numWords * K, 0u);
-            for (keel::usize i = 0; i < nel; ++i)
-                msg_words[i] = (msg.elemAsDouble(i) != 0.0) ? 1u : 0u;
+            for (keel::usize i = 0; i < nel; ++i) {
+                const keel::usize w = i / K;
+                const keel::usize p = i % K;
+                msg_words[p * numWords + w] = (msg.elemAsDouble(i) != 0.0) ? 1u : 0u;
+            }
         } else {
             if (keel::as<keel::i64>(C) != k)
                 throw Error("encode: message matrix must have K columns",
@@ -287,7 +295,7 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
             msg_words.resize(numWords * K, 0u);
             for (keel::usize w = 0; w < R; ++w)
                 for (keel::usize p = 0; p < K; ++p)
-                    msg_words[w * K + p] = (msg.elemAsDouble(p * R + w) != 0.0) ? 1u : 0u;
+                    msg_words[p * numWords + w] = (msg.elemAsDouble(p * R + w) != 0.0) ? 1u : 0u;
         }
     }
 
@@ -295,8 +303,12 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
     buildCodeMatrices(base, n, k, opt, "encode", gen_col, h_col, scratch.allocator());
 
     keel::Array<keel::u8> code_words(numWords * N, 0u, scratch.allocator());
-    (void)keel::comm::block_encode(msg_words.as_ref(), numWords, gen_col.as_ref(), K, N,
-                                   code_words.as_mut_ref());
+    if (numWords > 0) {
+        (void)keel::comm::block_encode(
+            keel::MatRef<keel::u8>(msg_words.as_ref(), numWords, K),
+            keel::MatRef<keel::u8>(gen_col.as_ref(), K, N),
+            keel::MutMatRef<keel::u8>(code_words.as_mut_ref(), numWords, N));
+    }
 
     EncodeResult res;
     res.added = added;
@@ -307,7 +319,7 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
         for (keel::usize w = 0; w < numWords; ++w) {
             keel::f64 v = 0.0;
             for (keel::usize p = 0; p < N; ++p)
-                if (code_words[w * N + p] != 0u) v += keel::ldexp(1.0, keel::as<keel::i32>(p));
+                if (code_words[p * numWords + w] != 0u) v += keel::ldexp(1.0, keel::as<keel::i32>(p));
             d[w] = v;
         }
     } else if (typeFlag == 2) {
@@ -315,13 +327,15 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
         res.code = isRowVector ? Value::matrix(1, L, ValueType::DOUBLE, mr)
                                : Value::matrix(L, 1, ValueType::DOUBLE, mr);
         keel::f64 *d = res.code.doubleDataMut();
-        for (keel::usize i = 0; i < L; ++i) d[i] = keel::as<keel::f64>(code_words[i]);
+        for (keel::usize w = 0; w < numWords; ++w)
+            for (keel::usize c = 0; c < N; ++c)
+                d[w * N + c] = keel::as<keel::f64>(code_words[c * numWords + w]);
     } else {
         res.code = Value::matrix(numWords, N, ValueType::DOUBLE, mr);
         keel::f64 *d = res.code.doubleDataMut();
         for (keel::usize w = 0; w < numWords; ++w)
             for (keel::usize c = 0; c < N; ++c)
-                d[c * numWords + w] = keel::as<keel::f64>(code_words[w * N + c]);
+                d[c * numWords + w] = keel::as<keel::f64>(code_words[c * numWords + w]);
     }
     return res;
 }
@@ -364,7 +378,7 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
                             0, 0, "decode", "", "numkit:decode:codeint");
             const keel::u64 xi = keel::as<keel::u64>(x);
             for (keel::usize p = 0; p < N; ++p)
-                code_words[w * N + p] = keel::as<keel::u8>((xi >> p) & 1ULL);
+                code_words[p * numWords + w] = keel::as<keel::u8>((xi >> p) & 1ULL);
         }
     } else {
         for (keel::usize i = 0; i < nel; ++i) {
@@ -379,8 +393,11 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
             if (pad != 0) pad = N - pad;
             numWords = (nel + pad) / N;
             code_words.resize(numWords * N, 0u);
-            for (keel::usize i = 0; i < nel; ++i)
-                code_words[i] = (code.elemAsDouble(i) != 0.0) ? 1u : 0u;
+            for (keel::usize i = 0; i < nel; ++i) {
+                const keel::usize w = i / N;
+                const keel::usize p = i % N;
+                code_words[p * numWords + w] = (code.elemAsDouble(i) != 0.0) ? 1u : 0u;
+            }
         } else {
             if (keel::as<keel::i64>(C) != n)
                 throw Error("decode: code matrix must have N columns",
@@ -390,7 +407,7 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
             code_words.resize(numWords * N, 0u);
             for (keel::usize w = 0; w < R; ++w)
                 for (keel::usize p = 0; p < N; ++p)
-                    code_words[w * N + p] = (code.elemAsDouble(p * R + w) != 0.0) ? 1u : 0u;
+                    code_words[p * numWords + w] = (code.elemAsDouble(p * R + w) != 0.0) ? 1u : 0u;
         }
     }
 
@@ -399,12 +416,17 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
 
     keel::Array<keel::u8> msg_words(numWords * K, 0u, scratch.allocator());
     keel::Array<keel::i32> err_cnt(numWords, 0, scratch.allocator());
-    const auto st = keel::comm::block_decode(code_words.as_ref(), numWords, gen_col.as_ref(),
-                                             h_col.as_ref(), K, N, msg_words.as_mut_ref(),
-                                             err_cnt.as_mut_ref(), scratch.allocator());
-    if (st == keel::comm::CommStatus::kNotSystematic)
-        throw Error("decode: generator matrix is not in systematic form",
-                    0, 0, "decode", "", "numkit:decode:gensys");
+    if (numWords > 0) {
+        const auto err = keel::comm::block_decode(
+            keel::MatRef<keel::u8>(code_words.as_ref(), numWords, N),
+            keel::MatRef<keel::u8>(gen_col.as_ref(), K, N),
+            keel::MatRef<keel::u8>(h_col.as_ref(), N - K, N),
+            keel::MutMatRef<keel::u8>(msg_words.as_mut_ref(), numWords, K),
+            err_cnt.as_mut_ref(), scratch.allocator());
+        if (!err.is_ok())
+            throw Error("decode: generator matrix is not in systematic form",
+                        0, 0, "decode", "", "numkit:decode:gensys");
+    }
 
     DecodeResult res;
     if (typeFlag == 1) {
@@ -414,7 +436,7 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
         for (keel::usize w = 0; w < numWords; ++w) {
             keel::f64 v = 0.0;
             for (keel::usize p = 0; p < K; ++p)
-                if (msg_words[w * K + p] != 0u) v += keel::ldexp(1.0, keel::as<keel::i32>(p));
+                if (msg_words[p * numWords + w] != 0u) v += keel::ldexp(1.0, keel::as<keel::i32>(p));
             d[w] = v;
         }
     } else if (typeFlag == 2) {
@@ -422,13 +444,15 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
         res.msg = isRowVector ? Value::matrix(1, L, ValueType::DOUBLE, mr)
                               : Value::matrix(L, 1, ValueType::DOUBLE, mr);
         keel::f64 *d = res.msg.doubleDataMut();
-        for (keel::usize i = 0; i < L; ++i) d[i] = keel::as<keel::f64>(msg_words[i]);
+        for (keel::usize w = 0; w < numWords; ++w)
+            for (keel::usize c = 0; c < K; ++c)
+                d[w * K + c] = keel::as<keel::f64>(msg_words[c * numWords + w]);
     } else {
         res.msg = Value::matrix(numWords, K, ValueType::DOUBLE, mr);
         keel::f64 *d = res.msg.doubleDataMut();
         for (keel::usize w = 0; w < numWords; ++w)
             for (keel::usize c = 0; c < K; ++c)
-                d[c * numWords + w] = keel::as<keel::f64>(msg_words[w * K + c]);
+                d[c * numWords + w] = keel::as<keel::f64>(msg_words[c * numWords + w]);
     }
 
     res.err = Value::matrix(numWords, 1, ValueType::DOUBLE, mr);
@@ -452,7 +476,10 @@ Value syndtable(const Value &H, keel::Allocator *mr)
     const auto h_bits = readBitsColMajor(H, scratch.allocator());
     const keel::usize M = keel::usize{1} << nk;
     keel::Array<keel::u8> tbl(M * n, 0u, scratch.allocator());
-    (void)keel::comm::syndtable(h_bits.as_ref(), nk, n, tbl.as_mut_ref(), scratch.allocator());
+    (void)keel::comm::syndtable(
+        keel::MatRef<keel::u8>(h_bits.as_ref(), nk, n),
+        keel::MutMatRef<keel::u8>(tbl.as_mut_ref(), M, n),
+        scratch.allocator());
     return packBitsColMajor(tbl.as_ref(), M, n, mr);
 }
 

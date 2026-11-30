@@ -196,8 +196,8 @@ Value mskdemod(const Value &y, keel::i32 nSamp, keel::f64 ini_phase,
             const keel::usize idx = was_row ? r : (c * H + r);
             col[r] = cplx ? y.complexData()[idx] : keel::c64(y.elemAsDouble(idx), 0.0);
         }
-        (void)keel::comm::msk_demod_diff(col.as_ref(), nSamp, ini_phase, bits.as_mut_ref(),
-                                         &lastPhase);
+        const auto phRes = keel::comm::msk_demod_diff(col.as_ref(), nSamp, ini_phase, bits.as_mut_ref());
+        if (phRes.is_ok()) lastPhase = *phRes;
         for (keel::usize k = 0; k < N; ++k)
             od[c * N + k] = keel::as<keel::f64>(bits[k]);
     }
