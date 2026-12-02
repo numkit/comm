@@ -1,10 +1,10 @@
 // toolboxes/comm/src/source/quantiz.cpp
 //
-// Scalar quantizer applier delegating to keel::comm.
+// Scalar quantizer applier delegating to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <numkit/comm/source/quantiz.hpp>
@@ -38,7 +38,7 @@ Value quantiz_indx(const Value &sig, const Value &partition, keel::Allocator *mr
     const auto sv = readVec(sig, scratch.allocator());
     const auto pv = readVec(partition, scratch.allocator());
     keel::Array<keel::usize> idx(N, 0u, scratch.allocator());
-    (void)keel::comm::quantiz_index(sv.as_ref(), pv.as_ref(), idx.as_mut_ref());
+    (void)stem::comm::quantiz_index(sv.as_ref(), pv.as_ref(), idx.as_mut_ref());
 
     const bool row = isRow(sig);
     Value indx = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
@@ -64,7 +64,7 @@ quantiz(const Value &sig, const Value &partition, const Value &codebook, keel::A
     const bool row = isRow(sig);
     Value indx = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
     Value quantv = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    const auto distRes = keel::comm::quantiz(
+    const auto distRes = stem::comm::quantiz(
         sv.as_ref(), pv.as_ref(), cv.as_ref(), idx.as_mut_ref(),
         keel::MutArrayRef<keel::f64>(quantv.doubleDataMut(), N));
     const keel::f64 distor = distRes.is_ok() ? *distRes : keel::Limits<keel::f64>::quiet_nan();

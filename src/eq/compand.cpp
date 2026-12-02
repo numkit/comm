@@ -1,10 +1,10 @@
 // toolboxes/comm/src/eq/compand.cpp
 //
-// μ-law and A-law companding, delegated to keel::comm.
+// μ-law and A-law companding, delegated to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
@@ -55,8 +55,8 @@ Value compand(const Value &x, keel::f64 param, keel::f64 V,
     const bool isCompress = method.contains("compressor");
 
     const auto mode = isMu
-        ? (isCompress ? keel::comm::CompandMode::MuCompress : keel::comm::CompandMode::MuExpand)
-        : (isCompress ? keel::comm::CompandMode::ACompress  : keel::comm::CompandMode::AExpand);
+        ? (isCompress ? stem::comm::CompandMode::MuCompress : stem::comm::CompandMode::MuExpand)
+        : (isCompress ? stem::comm::CompandMode::ACompress  : stem::comm::CompandMode::AExpand);
 
     Value out = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
     const keel::usize N = x.numel();
@@ -64,12 +64,12 @@ Value compand(const Value &x, keel::f64 param, keel::f64 V,
 
     keel::MutArrayRef<keel::f64> outRef(out.doubleDataMut(), N);
     if (x.type() == ValueType::DOUBLE) {
-        (void)keel::comm::compand({x.doubleData(), N}, param, V, mode, outRef);
+        (void)stem::comm::compand({x.doubleData(), N}, param, V, mode, outRef);
     } else {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Array<keel::f64> in(N, scratch.allocator());
         for (keel::usize i = 0; i < N; ++i) in[i] = x.elemAsDouble(i);
-        (void)keel::comm::compand(in, param, V, mode, outRef);
+        (void)stem::comm::compand(in, param, V, mode, outRef);
     }
     return out;
 }

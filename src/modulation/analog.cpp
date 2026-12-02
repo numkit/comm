@@ -2,11 +2,11 @@
 //
 // Analog & MSK modulators / demodulators (pmmod/pmdemod, ammod/amdemod,
 // fmmod/fmdemod, ssbmod/ssbdemod, mskmod/mskdemod), delegating per-channel
-// numerical kernels to keel::comm.
+// numerical kernels to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/format.h>
@@ -95,7 +95,7 @@ Value pmmod(const Value &x, keel::f64 fc, keel::f64 fs, keel::f64 phasedev,
 
     return runRealCols(x, mr, [&](keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
                                   keel::Allocator *) {
-        (void)keel::comm::pm_mod(in, fc, fs, phasedev, ini_phase, out);
+        (void)stem::comm::pm_mod(in, fc, fs, phasedev, ini_phase, out);
     });
 }
 
@@ -107,7 +107,7 @@ Value ammod(const Value &x, keel::f64 fc, keel::f64 fs, keel::f64 ini_phase,
 
     return runRealCols(x, mr, [&](keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
                                   keel::Allocator *) {
-        (void)keel::comm::am_mod(in, fc, fs, ini_phase, carr_amp, out);
+        (void)stem::comm::am_mod(in, fc, fs, ini_phase, carr_amp, out);
     });
 }
 
@@ -126,7 +126,7 @@ Value fmmod(const Value &x, keel::f64 fc, keel::f64 fs, keel::f64 freqdev,
 
     return runRealCols(x, mr, [&](keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
                                   keel::Allocator *) {
-        (void)keel::comm::fm_mod(in, fc, fs, freqdev, ini_phase, out);
+        (void)stem::comm::fm_mod(in, fc, fs, freqdev, ini_phase, out);
     });
 }
 
@@ -159,7 +159,7 @@ Value mskmod(const Value &x, keel::i32 nSamp, keel::f64 ini_phase, keel::Allocat
             const keel::f64 xi = was_row ? x.elemAsDouble(r) : x.elemAsDouble(c * H + r);
             bits[r] = (xi != 0.0) ? 1u : 0u;
         }
-        (void)keel::comm::msk_mod_diff(bits.as_ref(), nSamp, ini_phase,
+        (void)stem::comm::msk_mod_diff(bits.as_ref(), nSamp, ini_phase,
                                        keel::MutArrayRef<keel::c64>(od + c * Nout, Nout),
                                        scratch.allocator());
     }
@@ -196,7 +196,7 @@ Value mskdemod(const Value &y, keel::i32 nSamp, keel::f64 ini_phase,
             const keel::usize idx = was_row ? r : (c * H + r);
             col[r] = cplx ? y.complexData()[idx] : keel::c64(y.elemAsDouble(idx), 0.0);
         }
-        const auto phRes = keel::comm::msk_demod_diff(col.as_ref(), nSamp, ini_phase, bits.as_mut_ref());
+        const auto phRes = stem::comm::msk_demod_diff(col.as_ref(), nSamp, ini_phase, bits.as_mut_ref());
         if (phRes.is_ok()) lastPhase = *phRes;
         for (keel::usize k = 0; k < N; ++k)
             od[c * N + k] = keel::as<keel::f64>(bits[k]);
@@ -213,7 +213,7 @@ Value ssbmod(const Value &x, keel::f64 fc, keel::f64 fs, keel::f64 ini_phase,
 
     return runRealCols(x, mr, [&](keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
                                   keel::Allocator *alloc) {
-        (void)keel::comm::ssb_mod(in, fc, fs, ini_phase, upper, out, alloc);
+        (void)stem::comm::ssb_mod(in, fc, fs, ini_phase, upper, out, alloc);
     });
 }
 
@@ -228,7 +228,7 @@ Value pmdemod(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 phasedev,
 
     return runRealCols(y, mr, [&](keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
                                   keel::Allocator *alloc) {
-        (void)keel::comm::pm_demod(in, fc, fs, phasedev, ini_phase, out, alloc);
+        (void)stem::comm::pm_demod(in, fc, fs, phasedev, ini_phase, out, alloc);
     });
 }
 
@@ -243,7 +243,7 @@ Value fmdemod(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 freqdev,
 
     return runRealCols(y, mr, [&](keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
                                   keel::Allocator *alloc) {
-        (void)keel::comm::fm_demod(in, fc, fs, freqdev, ini_phase, out, alloc);
+        (void)stem::comm::fm_demod(in, fc, fs, freqdev, ini_phase, out, alloc);
     });
 }
 

@@ -1,10 +1,10 @@
 // toolboxes/comm/src/modulation/fsk_ofdm.cpp
 //
-// FSK and OFDM modulation / demodulation delegating pure kernels to keel::comm.
+// FSK and OFDM modulation / demodulation delegating pure kernels to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/memory.h>
@@ -18,10 +18,10 @@ namespace numkit::comm {
 
 namespace {
 
-keel::comm::SymbolOrder parseOrder(keel::StringRef order)
+stem::comm::SymbolOrder parseOrder(keel::StringRef order)
 {
-    return (order == "bin") ? keel::comm::SymbolOrder::Binary
-                            : keel::comm::SymbolOrder::Gray;
+    return (order == "bin") ? stem::comm::SymbolOrder::Binary
+                            : stem::comm::SymbolOrder::Gray;
 }
 
 void fsk_argcheck(keel::i32 M, keel::f64 freq_sep, keel::i32 nsamp, keel::f64 fs, const char *fn)
@@ -50,7 +50,7 @@ Value fskmod(const Value &x, keel::i32 M, keel::f64 freq_sep, keel::i32 nsamp,
     keel::Array<keel::i32> syms(Nsym, 0, scratch.allocator());
     for (keel::usize i = 0; i < Nsym; ++i) syms[i] = keel::as<keel::i32>(x.elemAsDouble(i));
 
-    (void)keel::comm::fsk_mod(syms.as_ref(), M, freq_sep, nsamp, fs, phase_continuity == "cont",
+    (void)stem::comm::fsk_mod(syms.as_ref(), M, freq_sep, nsamp, fs, phase_continuity == "cont",
                               parseOrder(symbol_order),
                               keel::MutArrayRef<keel::c64>(out.complexDataMut(), Nout));
     return out;
@@ -75,7 +75,7 @@ Value fskdemod(const Value &y, keel::i32 M, keel::f64 freq_sep, keel::i32 nsamp,
     }
 
     keel::Array<keel::i32> syms(Nsym, 0, scratch.allocator());
-    (void)keel::comm::fsk_demod(samples.as_ref(), M, freq_sep, nsamp, fs, parseOrder(symbol_order),
+    (void)stem::comm::fsk_demod(samples.as_ref(), M, freq_sep, nsamp, fs, parseOrder(symbol_order),
                                 syms.as_mut_ref(), scratch.allocator());
     keel::f64 *od = out.doubleDataMut();
     for (keel::usize i = 0; i < Nsym; ++i) od[i] = keel::as<keel::f64>(syms[i]);
@@ -106,7 +106,7 @@ Value ofdmmod(const Value &in, keel::i32 nfft, keel::i32 cplen, keel::Allocator 
         for (keel::usize i = 0; i < nin; ++i) in_c[i] = keel::c64(in.elemAsDouble(i), 0.0);
     }
 
-    (void)keel::comm::ofdm_mod(
+    (void)stem::comm::ofdm_mod(
         keel::MatRef<keel::c64>(in_c.as_ref(), nfft_u, nsym),
         cp_u,
         keel::MutArrayRef<keel::c64>(out.complexDataMut(), nout),
@@ -142,7 +142,7 @@ Value ofdmdemod(const Value &in, keel::i32 nfft, keel::i32 cplen, keel::i32 symo
         for (keel::usize i = 0; i < nsamps; ++i) in_c[i] = keel::c64(in.elemAsDouble(i), 0.0);
     }
 
-    (void)keel::comm::ofdm_demod(
+    (void)stem::comm::ofdm_demod(
         in_c.as_ref(),
         cp_u,
         keel::as<keel::usize>(symoffset),

@@ -1,11 +1,11 @@
 // toolboxes/comm/src/coding/convcoding.cpp
 //
 // Convolutional coding (poly2trellis, convenc, vitdec, istrellis),
-// delegating pure numerical kernels to keel::comm.
+// delegating pure numerical kernels to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/math.h>
@@ -85,7 +85,7 @@ Value poly2trellis(const Value &constraintLength, const Value &codeGenerator, ke
     for (keel::usize i = 0; i < n; ++i)
         gens[i] = keel::as<keel::u64>(codeGenerator.elemAsDouble(i));
 
-    auto trRes = keel::comm::poly2trellis(keel::as<keel::i32>(K), gens.as_ref(),
+    auto trRes = stem::comm::poly2trellis(keel::as<keel::i32>(K), gens.as_ref(),
                                           scratch.allocator());
     if (!trRes.is_ok())
         throw Error("poly2trellis: CodeGenerator entries must be octal numbers (digits 0-7)",
@@ -125,7 +125,7 @@ Value convenc(const Value &msg, const Value &trellis, keel::Allocator *mr)
     keel::Array<keel::u8> in_bits(L, 0u, scratch.allocator());
     for (keel::usize i = 0; i < L; ++i) in_bits[i] = (msg.elemAsDouble(i) != 0.0) ? 1u : 0u;
     keel::Array<keel::u8> out_bits(outLen, 0u, scratch.allocator());
-    (void)keel::comm::convenc(
+    (void)stem::comm::convenc(
         in_bits.as_ref(),
         keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
         keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
@@ -171,7 +171,7 @@ Value vitdec(const Value &code, const Value &trellis, keel::i64 /*tblen*/,
     keel::Array<keel::u8> in_bits(total, 0u, scratch.allocator());
     for (keel::usize i = 0; i < total; ++i) in_bits[i] = (code.elemAsDouble(i) != 0.0) ? 1u : 0u;
     keel::Array<keel::u8> out_bits(L, 0u, scratch.allocator());
-    (void)keel::comm::vitdec_hard(
+    (void)stem::comm::vitdec_hard(
         in_bits.as_ref(),
         keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
         keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),

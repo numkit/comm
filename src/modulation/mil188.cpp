@@ -6,10 +6,10 @@
 //   z = mil188qamdemod(y, M)
 //
 // Accepts M in {16, 32, 64, 256}, delegating the constellation tables and
-// modulation/demodulation kernels to keel::comm.
+// modulation/demodulation kernels to stem::comm.
 
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/memory.h>
@@ -52,7 +52,7 @@ Value mil188qammod(const Value &x, keel::i32 M, keel::Allocator *mr)
 
     Value out = Value::matrix(x.dims().rows(), x.dims().cols(),
                               ValueType::COMPLEX, mr);
-    (void)keel::comm::mil188_qam_mod(
+    (void)stem::comm::mil188_qam_mod(
         syms.as_ref(), M, keel::MutArrayRef<keel::c64>(out.complexDataMut(), Nx));
     return out;
 }
@@ -64,14 +64,14 @@ Value mil188qamdemod(const Value &y, keel::i32 M, keel::Allocator *mr)
     const keel::usize Ny = y.numel();
     keel::Array<keel::i32> syms(Ny, mr);
     if (y.isComplex()) {
-        (void)keel::comm::mil188_qam_demod(
+        (void)stem::comm::mil188_qam_demod(
             keel::ArrayRef<keel::c64>(y.complexData(), Ny), M, syms.as_mut_ref());
     } else {
         keel::Array<keel::c64> samples(Ny, mr);
         for (keel::usize i = 0; i < Ny; ++i) {
             samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
         }
-        (void)keel::comm::mil188_qam_demod(samples.as_ref(), M, syms.as_mut_ref());
+        (void)stem::comm::mil188_qam_demod(samples.as_ref(), M, syms.as_mut_ref());
     }
 
     Value out = Value::matrix(y.dims().rows(), y.dims().cols(),

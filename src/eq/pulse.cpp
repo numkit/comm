@@ -10,7 +10,7 @@
 // Output normalised to unit energy, matching MATLAB R2025b.
 
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/math.h>
@@ -97,9 +97,9 @@ Value rcosdesign(keel::f64 beta, keel::i32 span, keel::i32 sps,
     const bool rrc = (shape.equals_ignore_ascii_case("sqrt") || shape == "SQRT");
     const keel::usize N = keel::as<keel::usize>(span) * keel::as<keel::usize>(sps) + 1;
     Value r = Value::matrix(1, N, ValueType::DOUBLE, mr);
-    (void)keel::comm::rcos_design(beta, keel::as<keel::usize>(span),
+    (void)stem::comm::rcos_design(beta, keel::as<keel::usize>(span),
                                   keel::as<keel::usize>(sps),
-                                  rrc ? keel::comm::RcosShape::Sqrt : keel::comm::RcosShape::Normal,
+                                  rrc ? stem::comm::RcosShape::Sqrt : stem::comm::RcosShape::Normal,
                                   {r.doubleDataMut(), N});
     return r;
 }
@@ -110,7 +110,7 @@ Value gaussdesign(keel::f64 BT, keel::i32 span, keel::i32 sps,
     gaussdesign_argcheck(BT, span, sps);
     const keel::usize N = keel::as<keel::usize>(span) * keel::as<keel::usize>(sps) + 1;
     Value r = Value::matrix(1, N, ValueType::DOUBLE, mr);
-    (void)keel::comm::gauss_design(BT, keel::as<keel::usize>(span),
+    (void)stem::comm::gauss_design(BT, keel::as<keel::usize>(span),
                                    keel::as<keel::usize>(sps),
                                    {r.doubleDataMut(), N});
     return r;

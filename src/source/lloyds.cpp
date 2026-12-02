@@ -1,12 +1,12 @@
 // toolboxes/comm/src/source/lloyds.cpp
 //
-// Lloyd-Max scalar quantizer designer delegating to keel::comm.
+// Lloyd-Max scalar quantizer designer delegating to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/tuple.h>
 #include <keel/algo.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
@@ -52,7 +52,7 @@ lloyds(const Value &training_set, const Value &ini_codebook, keel::f64 tol, keel
         throw Error("lloyds: training set must span a positive range",
                     0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
 
-    keel::Result<keel::comm::LloydsResult> llRes = keel::ErrorCode::InvalidArgument;
+    keel::Result<stem::comm::LloydsResult> llRes = keel::ErrorCode::InvalidArgument;
     if (ini_codebook.numel() == 0) {
         throw Error("lloyds: ini_codebook must have at least 1 entry",
                     0, 0, "lloyds", "", "numkit:lloyds:InvalidINI_CODEBOOK");
@@ -61,13 +61,13 @@ lloyds(const Value &training_set, const Value &ini_codebook, keel::f64 tol, keel
         if (K < 1)
             throw Error("lloyds: ini_codebook count must be positive",
                         0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
-        llRes = keel::comm::lloyds(training.as_ref(), keel::as<keel::usize>(K), tol,
+        llRes = stem::comm::lloyds(training.as_ref(), keel::as<keel::usize>(K), tol,
                                    scratch.allocator());
     } else {
         keel::Array<keel::f64> init_cb(ini_codebook.numel(), 0.0, scratch.allocator());
         for (keel::usize i = 0; i < ini_codebook.numel(); ++i)
             init_cb[i] = ini_codebook.elemAsDouble(i);
-        llRes = keel::comm::lloyds(training.as_ref(), init_cb.as_ref(), tol,
+        llRes = stem::comm::lloyds(training.as_ref(), init_cb.as_ref(), tol,
                                    scratch.allocator());
     }
     if (!llRes.is_ok())

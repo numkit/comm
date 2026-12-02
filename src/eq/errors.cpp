@@ -1,10 +1,10 @@
 // toolboxes/comm/src/eq/errors.cpp
 //
-// biterr / symerr — bit and symbol error counts/rates, delegated to keel::comm.
+// biterr / symerr — bit and symbol error counts/rates, delegated to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/memory.h>
@@ -78,8 +78,8 @@ keel::Pair<Value, Value> biterr(const Value &x, const Value &y, keel::i32 k,
         a[i] = keel::as<keel::u64>(xd[i]);
         b[i] = keel::as<keel::u64>(yd[i]);
     }
-    const auto res = keel::comm::bit_error_rate(a, b, keel::as<keel::i32>(k));
-    const auto stats = res.is_ok() ? *res : keel::comm::ErrorStats{};
+    const auto res = stem::comm::bit_error_rate(a, b, keel::as<keel::i32>(k));
+    const auto stats = res.is_ok() ? *res : stem::comm::ErrorStats{};
     return {Value::scalar(keel::as<keel::f64>(stats.count), mr),
             Value::scalar(stats.ratio, mr)};
 }
@@ -91,8 +91,8 @@ keel::Pair<Value, Value> symerr(const Value &x, const Value &y,
 
     if (mode == "overall") {
         const keel::usize n = x.numel();
-        const auto res = keel::comm::sym_error_rate({x.doubleData(), n}, {y.doubleData(), n});
-        const auto stats = res.is_ok() ? *res : keel::comm::ErrorStats{};
+        const auto res = stem::comm::sym_error_rate({x.doubleData(), n}, {y.doubleData(), n});
+        const auto stats = res.is_ok() ? *res : stem::comm::ErrorStats{};
         return {Value::scalar(keel::as<keel::f64>(stats.count), mr),
                 Value::scalar(stats.ratio, mr)};
     }
@@ -107,8 +107,8 @@ keel::Pair<Value, Value> symerr(const Value &x, const Value &y,
         keel::f64 *cd = counts.doubleDataMut();
         keel::f64 *rd = ratios.doubleDataMut();
         for (keel::usize j = 0; j < c; ++j) {
-            const auto res = keel::comm::sym_error_rate({xd + j * r, r}, {yd + j * r, r});
-            const auto stats = res.is_ok() ? *res : keel::comm::ErrorStats{};
+            const auto res = stem::comm::sym_error_rate({xd + j * r, r}, {yd + j * r, r});
+            const auto stats = res.is_ok() ? *res : stem::comm::ErrorStats{};
             cd[j] = keel::as<keel::f64>(stats.count);
             rd[j] = stats.ratio;
         }

@@ -1,11 +1,11 @@
 // toolboxes/comm/src/source/huffman.cpp
 //
 // Huffman dictionary builder, encoder, and decoder delegating pure
-// coding kernels to keel::comm.
+// coding kernels to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
@@ -93,7 +93,7 @@ huffmandict(const Value &symbols, const Value &probs, keel::Allocator *mr)
     keel::Array<keel::f64> pv(K, 0.0, scratch.allocator());
     for (keel::usize k = 0; k < K; ++k) pv[k] = probs.elemAsDouble(k);
 
-    auto hdRes = keel::comm::huffman_dict(pv.as_ref(), scratch.allocator());
+    auto hdRes = stem::comm::huffman_dict(pv.as_ref(), scratch.allocator());
     if (!hdRes.is_ok())
         throw Error("huffmandict: invalid probabilities",
                     0, 0, "huffmandict", "", "numkit:huffmandict:InvalidProb");
@@ -136,7 +136,7 @@ Value huffmanenco(const Value &sig, const Value &dict, keel::Allocator *mr)
                         0, 0, "huffmanenco", "", "numkit:huffmanenco:UnknownSym");
     }
 
-    auto encRes = keel::comm::huffman_encode(sym_idx.as_ref(), fd.offsets.as_ref(),
+    auto encRes = stem::comm::huffman_encode(sym_idx.as_ref(), fd.offsets.as_ref(),
                                              fd.bits.as_ref(), scratch.allocator());
     if (!encRes.is_ok())
         throw Error("huffmanenco: failed to encode symbols",
@@ -166,7 +166,7 @@ Value huffmandeco(const Value &bits, const Value &dict, keel::Allocator *mr)
         bvec[i] = keel::as<keel::u8>(v);
     }
 
-    auto symsRes = keel::comm::huffman_decode(bvec.as_ref(), fd.offsets.as_ref(),
+    auto symsRes = stem::comm::huffman_decode(bvec.as_ref(), fd.offsets.as_ref(),
                                               fd.bits.as_ref(), scratch.allocator());
     if (!symsRes.is_ok())
         throw Error("huffmandeco: bit pattern does not match dict",

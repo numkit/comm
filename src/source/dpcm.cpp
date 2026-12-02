@@ -1,10 +1,10 @@
 // toolboxes/comm/src/source/dpcm.cpp
 //
-// Differential Pulse Code Modulation encoder + decoder delegating to keel::comm.
+// Differential Pulse Code Modulation encoder + decoder delegating to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <numkit/comm/source/dpcm.hpp>
@@ -54,7 +54,7 @@ dpcmenco(const Value &sig, const Value &codebook,
     const bool row = isRow(sig);
     Value indx_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
     Value quanterr_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    (void)keel::comm::dpcm_encode(sv.as_ref(), cv.as_ref(), pv.as_ref(), pr.as_ref(),
+    (void)stem::comm::dpcm_encode(sv.as_ref(), cv.as_ref(), pv.as_ref(), pr.as_ref(),
                                   idx.as_mut_ref(),
                                   keel::MutArrayRef<keel::f64>(quanterr_v.doubleDataMut(), N),
                                   scratch.allocator());
@@ -90,7 +90,7 @@ dpcmdeco(const Value &indx, const Value &codebook,
     const bool row = isRow(indx);
     Value sig_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
     Value quanterr_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    (void)keel::comm::dpcm_decode(iv.as_ref(), cv.as_ref(), pr.as_ref(),
+    (void)stem::comm::dpcm_decode(iv.as_ref(), cv.as_ref(), pr.as_ref(),
                                   keel::MutArrayRef<keel::f64>(sig_v.doubleDataMut(), N),
                                   keel::MutArrayRef<keel::f64>(quanterr_v.doubleDataMut(), N),
                                   scratch.allocator());

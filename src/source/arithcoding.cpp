@@ -1,10 +1,10 @@
 // toolboxes/comm/src/source/arithcoding.cpp
 //
-// Arithmetic coding encoder + decoder delegating to keel::comm.
+// Arithmetic coding encoder + decoder delegating to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
@@ -57,7 +57,7 @@ Value arithenco(const Value &seq, const Value &counts, keel::Allocator *mr)
         svec[k] = keel::as<keel::usize>(sd) - 1u;
     }
 
-    auto bitsRes = keel::comm::arith_encode(svec.as_ref(), cnt.as_ref(), scratch.allocator());
+    auto bitsRes = stem::comm::arith_encode(svec.as_ref(), cnt.as_ref(), scratch.allocator());
     if (!bitsRes.is_ok())
         throw Error("arithenco: failed to encode sequence",
                     0, 0, "arithenco", "", "numkit:arithenco:Encode");
@@ -96,7 +96,7 @@ Value arithdeco(const Value &code, const Value &counts, keel::usize len, keel::A
     }
 
     keel::Array<keel::usize> dseq(len, 0u, scratch.allocator());
-    (void)keel::comm::arith_decode(cbits.as_ref(), cnt.as_ref(), len, dseq.as_mut_ref(),
+    (void)stem::comm::arith_decode(cbits.as_ref(), cnt.as_ref(), len, dseq.as_mut_ref(),
                                    scratch.allocator());
 
     const bool row = isRow(code);

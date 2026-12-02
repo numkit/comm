@@ -1,11 +1,11 @@
 // toolboxes/comm/src/coding/blockcoding.cpp
 //
 // Linear block coding (gen2par, hammgen, cyclpoly, cyclgen, encode, decode,
-// syndtable), delegating GF(2) numerical kernels to keel::comm.
+// syndtable), delegating GF(2) numerical kernels to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/math.h>
@@ -87,7 +87,7 @@ void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k,
         const keel::usize ku = keel::as<keel::usize>(k);
         const keel::usize nu = keel::as<keel::usize>(n);
         h_col.resize((nu - ku) * nu, 0u);
-        const auto err = keel::comm::gen2par(
+        const auto err = stem::comm::gen2par(
             keel::MatRef<keel::u8>(gen_col.as_ref(), ku, nu),
             keel::MutMatRef<keel::u8>(h_col.as_mut_ref(), nu - ku, nu));
         if (!err.is_ok())
@@ -121,7 +121,7 @@ Value gen2par(const Value &mat, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto bits = readBitsColMajor(mat, scratch.allocator());
     keel::Array<keel::u8> out_bits((c - r) * c, 0u, scratch.allocator());
-    const auto err = keel::comm::gen2par(
+    const auto err = stem::comm::gen2par(
         keel::MatRef<keel::u8>(bits.as_ref(), r, c),
         keel::MutMatRef<keel::u8>(out_bits.as_mut_ref(), c - r, c));
     if (!err.is_ok())
@@ -139,7 +139,7 @@ HammgenResult hammgen(keel::i64 m, const Value &primPoly, keel::Allocator *mr)
 
     keel::u64 pmask = 0ULL;
     if (primPoly.isEmpty()) {
-        pmask = keel::comm::default_prim_poly(keel::as<keel::i32>(m));
+        pmask = stem::comm::default_prim_poly(keel::as<keel::i32>(m));
         if (pmask == 0ULL)
             throw Error("hammgen: M out of supported range [2,16]",
                         0, 0, "hammgen", "", "numkit:hammgen:range");
@@ -156,7 +156,7 @@ HammgenResult hammgen(keel::i64 m, const Value &primPoly, keel::Allocator *mr)
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto bmRes = keel::comm::hammgen(keel::as<keel::i32>(m), pmask, scratch.allocator());
+    auto bmRes = stem::comm::hammgen(keel::as<keel::i32>(m), pmask, scratch.allocator());
     if (!bmRes.is_ok())
         throw Error("hammgen: P must be a valid primitive polynomial",
                     0, 0, "hammgen", "", "numkit:hammgen:P");
@@ -180,13 +180,13 @@ Value cyclpoly(keel::i64 n, keel::i64 k, keel::StringRef opt, keel::Allocator *m
                     0, 0, "cyclpoly", "", "numkit:cyclpoly:K");
 
     const keel::String o = toLower(opt);
-    keel::comm::CyclPolyMode mode = keel::comm::CyclPolyMode::All;
-    if (o.empty()) mode = keel::comm::CyclPolyMode::First;
-    else if (o.starts_with("mi")) mode = keel::comm::CyclPolyMode::Min;
-    else if (o.starts_with("ma")) mode = keel::comm::CyclPolyMode::Max;
+    stem::comm::CyclPolyMode mode = stem::comm::CyclPolyMode::All;
+    if (o.empty()) mode = stem::comm::CyclPolyMode::First;
+    else if (o.starts_with("mi")) mode = stem::comm::CyclPolyMode::Min;
+    else if (o.starts_with("ma")) mode = stem::comm::CyclPolyMode::Max;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto cpRes = keel::comm::cyclpoly(keel::as<keel::i32>(n), keel::as<keel::i32>(k), mode,
+    auto cpRes = stem::comm::cyclpoly(keel::as<keel::i32>(n), keel::as<keel::i32>(k), mode,
                                       scratch.allocator());
     if (!cpRes.is_ok() || cpRes->num_polys == 0)
         return Value::matrix(0, 0, ValueType::DOUBLE, mr);
@@ -213,7 +213,7 @@ CyclgenResult cyclgen(keel::i64 n, const Value &genpoly, keel::StringRef opt, ke
                     0, 0, "cyclgen", "", "numkit:cyclgen:N");
 
     const bool systematic = !toLower(opt).contains("no");
-    auto bmRes = keel::comm::cyclgen(keel::as<keel::i32>(n), p.as_ref(), systematic,
+    auto bmRes = stem::comm::cyclgen(keel::as<keel::i32>(n), p.as_ref(), systematic,
                                      scratch.allocator());
     if (!bmRes.is_ok())
         throw Error("cyclgen: generator polynomial must divide x^N - 1",
@@ -304,7 +304,7 @@ EncodeResult encode(const Value &msg, keel::i64 n, keel::i64 k,
 
     keel::Array<keel::u8> code_words(numWords * N, 0u, scratch.allocator());
     if (numWords > 0) {
-        (void)keel::comm::block_encode(
+        (void)stem::comm::block_encode(
             keel::MatRef<keel::u8>(msg_words.as_ref(), numWords, K),
             keel::MatRef<keel::u8>(gen_col.as_ref(), K, N),
             keel::MutMatRef<keel::u8>(code_words.as_mut_ref(), numWords, N));
@@ -417,7 +417,7 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
     keel::Array<keel::u8> msg_words(numWords * K, 0u, scratch.allocator());
     keel::Array<keel::i32> err_cnt(numWords, 0, scratch.allocator());
     if (numWords > 0) {
-        const auto err = keel::comm::block_decode(
+        const auto err = stem::comm::block_decode(
             keel::MatRef<keel::u8>(code_words.as_ref(), numWords, N),
             keel::MatRef<keel::u8>(gen_col.as_ref(), K, N),
             keel::MatRef<keel::u8>(h_col.as_ref(), N - K, N),
@@ -476,7 +476,7 @@ Value syndtable(const Value &H, keel::Allocator *mr)
     const auto h_bits = readBitsColMajor(H, scratch.allocator());
     const keel::usize M = keel::usize{1} << nk;
     keel::Array<keel::u8> tbl(M * n, 0u, scratch.allocator());
-    (void)keel::comm::syndtable(
+    (void)stem::comm::syndtable(
         keel::MatRef<keel::u8>(h_bits.as_ref(), nk, n),
         keel::MutMatRef<keel::u8>(tbl.as_mut_ref(), M, n),
         scratch.allocator());

@@ -137,24 +137,28 @@ if(NOT TARGET numkit_signal_core)
     endif()
 endif()
 
-# Dependency: keel::comm (zero-STL digital communications kernels)
-if(NOT TARGET keel::comm)
-    find_package(keel_comm QUIET CONFIG)
-    if(TARGET keel::keel_comm AND NOT TARGET keel::comm)
-        add_library(keel::comm ALIAS keel::keel_comm)
+# Dependency: stem::comm (zero-STL digital communications kernels)
+if(NOT TARGET stem::comm)
+    find_package(stem_comm QUIET CONFIG)
+    if(TARGET stem::stem_comm AND NOT TARGET stem::comm)
+        add_library(stem::comm ALIAS stem::stem_comm)
     endif()
 endif()
-if(NOT TARGET keel::comm)
-    set(KEEL_COMM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../keelcpp/comm/CMakeLists.txt" AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_KEEL_COMM)
-        set(FETCHCONTENT_SOURCE_DIR_KEEL_COMM "${CMAKE_CURRENT_SOURCE_DIR}/../../../keelcpp/comm" CACHE PATH "Local keel_comm checkout")
+if(NOT TARGET stem::comm)
+    set(STEM_COMM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_STEM_COMM)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/comm/CMakeLists.txt")
+            set(FETCHCONTENT_SOURCE_DIR_STEM_COMM "${CMAKE_CURRENT_SOURCE_DIR}/../../../stemcpp/comm" CACHE PATH "Local stem_comm checkout")
+        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../stemcpp/comm/CMakeLists.txt")
+            set(FETCHCONTENT_SOURCE_DIR_STEM_COMM "${CMAKE_CURRENT_SOURCE_DIR}/../../stemcpp/comm" CACHE PATH "Local stem_comm checkout")
+        endif()
     endif()
     FetchContent_Declare(
-        keel_comm
-        GIT_REPOSITORY https://github.com/keelcpp/comm.git
-        GIT_TAG        fbef06d3b3b197f7ebeb71e5b762201d39fd1b1c
+        stem_comm
+        GIT_REPOSITORY https://github.com/stemcpp/comm.git
+        GIT_TAG        da2f3cc40fc7711a9bdf656e7e55bd072f04556c
     )
-    FetchContent_MakeAvailable(keel_comm)
+    FetchContent_MakeAvailable(stem_comm)
 endif()
 
 file(GLOB_RECURSE COMM_COMPUTE_SOURCES
@@ -191,7 +195,7 @@ target_include_directories(numkit_comm_core
 
 target_link_libraries(numkit_comm_core
     PUBLIC numkit_value numkit_sys numkit_ops numkit_signal_core
-    PRIVATE keel::comm
+    PRIVATE stem::comm
 )
 
 if(NUMKIT_WITH_SIMD)

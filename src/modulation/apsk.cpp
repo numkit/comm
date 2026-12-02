@@ -1,11 +1,11 @@
 // toolboxes/comm/src/modulation/apsk.cpp
 //
 // Multi-ring APSK modulation / demodulation delegating constellation
-// construction and nearest-point slicing to keel::comm.
+// construction and nearest-point slicing to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/format.h>
@@ -74,7 +74,7 @@ Value apskmod(const Value &x, keel::ArrayRef<keel::usize> M, keel::ArrayRef<keel
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto phases = readPhases(phaseoffset_v, M.size(), scratch.allocator());
-    auto cRes = keel::comm::apsk_constellation(M, radii, phases.as_ref(), scratch.allocator());
+    auto cRes = stem::comm::apsk_constellation(M, radii, phases.as_ref(), scratch.allocator());
     if (!cRes.is_ok())
         throw Error("apskmod: invalid APSK constellation parameters",
                     0, 0, "apskmod", "", "numkit:apskmod:InvalidConstellation");
@@ -97,7 +97,7 @@ Value apskmod(const Value &x, keel::ArrayRef<keel::usize> M, keel::ArrayRef<keel
     }
 
     Value out = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::COMPLEX, mr);
-    (void)keel::comm::genqam_mod(syms.as_ref(), mapped_C.as_ref(),
+    (void)stem::comm::genqam_mod(syms.as_ref(), mapped_C.as_ref(),
                                  keel::MutArrayRef<keel::c64>(out.complexDataMut(), Nx));
     return out;
 }
@@ -111,7 +111,7 @@ Value apskdemod(const Value &y, keel::ArrayRef<keel::usize> M, keel::ArrayRef<ke
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto phases = readPhases(phaseoffset_v, M.size(), scratch.allocator());
-    auto cRes = keel::comm::apsk_constellation(M, radii, phases.as_ref(), scratch.allocator());
+    auto cRes = stem::comm::apsk_constellation(M, radii, phases.as_ref(), scratch.allocator());
     if (!cRes.is_ok())
         throw Error("apskdemod: invalid APSK constellation parameters",
                     0, 0, "apskdemod", "", "numkit:apskdemod:InvalidConstellation");
@@ -128,7 +128,7 @@ Value apskdemod(const Value &y, keel::ArrayRef<keel::usize> M, keel::ArrayRef<ke
     }
 
     keel::Array<keel::i32> idx(Ny, 0, scratch.allocator());
-    (void)keel::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
+    (void)stem::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
 
     Value out = Value::matrix(y.dims().rows(), y.dims().cols(), ValueType::DOUBLE, mr);
     keel::f64 *o = out.doubleDataMut();

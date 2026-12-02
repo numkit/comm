@@ -1,10 +1,10 @@
 // toolboxes/comm/src/modulation/generic_qam.cpp
 //
-// Generic constellation modulation/demodulation delegating to keel::comm.
+// Generic constellation modulation/demodulation delegating to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/memory.h>
@@ -55,11 +55,11 @@ Value genqammod(const Value &x, const Value &constellation, keel::Allocator *mr)
     Value out = Value::matrix(x.dims().rows(), x.dims().cols(),
                               out_complex ? ValueType::COMPLEX : ValueType::DOUBLE, mr);
     if (out_complex) {
-        (void)keel::comm::genqam_mod(syms.as_ref(), C.as_ref(),
+        (void)stem::comm::genqam_mod(syms.as_ref(), C.as_ref(),
                                      keel::MutArrayRef<keel::c64>(out.complexDataMut(), N));
     } else {
         keel::Array<keel::c64> tmp(N, keel::c64(0.0, 0.0), scratch.allocator());
-        (void)keel::comm::genqam_mod(syms.as_ref(), C.as_ref(), tmp.as_mut_ref());
+        (void)stem::comm::genqam_mod(syms.as_ref(), C.as_ref(), tmp.as_mut_ref());
         keel::f64 *o = out.doubleDataMut();
         for (keel::usize i = 0; i < N; ++i) o[i] = tmp[i].real();
     }
@@ -78,7 +78,7 @@ Value genqamdemod(const Value &y, const Value &constellation, keel::Allocator *m
     const auto samples = readComplex(y, scratch.allocator());
 
     keel::Array<keel::i32> idx(N, 0, scratch.allocator());
-    (void)keel::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
+    (void)stem::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
 
     Value out = Value::matrix(y.dims().rows(), y.dims().cols(), ValueType::DOUBLE, mr);
     keel::f64 *o = out.doubleDataMut();

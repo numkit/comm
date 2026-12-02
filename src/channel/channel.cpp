@@ -1,13 +1,13 @@
 // toolboxes/comm/src/channel/channel.cpp
 
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
-#include <keel/specfun.h>
+#include <stem/specfun.h>
 #include <keel/tuple.h>
 #include <numkit/comm/channel/channel.hpp>
 
@@ -218,7 +218,7 @@ Value bsc(::numkit::ops::RngContext &rng, const Value &x, keel::f64 p, keel::All
 Value qfunc(const Value &x, keel::Allocator *mr) {
     qfunc_argcheck(x);
     return elementwise(mr, x, [](keel::f64 v) {
-        return keel::comm::qfunc(v);
+        return stem::comm::qfunc(v);
     });
 }
 
@@ -227,7 +227,7 @@ Value qfuncinv(const Value &p, keel::Allocator *mr) {
     return elementwise(mr, p, [](keel::f64 v) {
         if (!(v > 0.0 && v < 1.0)) return keel::Limits<keel::f64>::quiet_nan();
         // Q(x) = 0.5 * erfc(x / sqrt(2)). Inverse: x = sqrt(2) * erfcinv(2v).
-        return keel::sqrt(2.0) * keel::specfun::erfcinv(2.0 * v);
+        return keel::sqrt(2.0) * stem::specfun::erfcinv(2.0 * v);
     });
 }
 
@@ -244,7 +244,7 @@ Value marcumq(const Value &a_v, const Value &b_v, keel::i32 m,
     for (keel::usize i = 0; i < N; ++i) {
         const keel::f64 a = a_v.elemAsDouble(Na > 1 ? i : 0);
         const keel::f64 b = b_v.elemAsDouble(Nb > 1 ? i : 0);
-        od[i] = keel::specfun::marcumq(a, b, m);
+        od[i] = stem::specfun::marcumq(a, b, m);
     }
     return out;
 }
@@ -253,18 +253,18 @@ Value berawgn(const Value &EbNo_dB, keel::StringRef mod, keel::i32 M,
               keel::Allocator *mr)
 {
     berawgn_argcheck(EbNo_dB, mod, M);
-    keel::comm::AwgnMod awgn_mod = keel::comm::AwgnMod::Psk;
+    stem::comm::AwgnMod awgn_mod = stem::comm::AwgnMod::Psk;
     bool valid_mod = true;
-    if (mod == "psk")       awgn_mod = keel::comm::AwgnMod::Psk;
-    else if (mod == "qam")  awgn_mod = keel::comm::AwgnMod::Qam;
-    else if (mod == "pam")  awgn_mod = keel::comm::AwgnMod::Pam;
-    else if (mod == "fsk")  awgn_mod = keel::comm::AwgnMod::Fsk;
-    else if (mod == "dpsk") awgn_mod = keel::comm::AwgnMod::Dpsk;
+    if (mod == "psk")       awgn_mod = stem::comm::AwgnMod::Psk;
+    else if (mod == "qam")  awgn_mod = stem::comm::AwgnMod::Qam;
+    else if (mod == "pam")  awgn_mod = stem::comm::AwgnMod::Pam;
+    else if (mod == "fsk")  awgn_mod = stem::comm::AwgnMod::Fsk;
+    else if (mod == "dpsk") awgn_mod = stem::comm::AwgnMod::Dpsk;
     else                    valid_mod = false;
 
     return elementwise(mr, EbNo_dB, [=](keel::f64 dB) {
         if (!valid_mod) return keel::Limits<keel::f64>::quiet_nan();
-        const auto r = keel::comm::ber_awgn(dB, awgn_mod, M);
+        const auto r = stem::comm::ber_awgn(dB, awgn_mod, M);
         return r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan();
     });
 }
@@ -278,7 +278,7 @@ Value noisebw(const Value &num, const Value &den, keel::i32 Nsamp,
     keel::Array<keel::f64> bn(Mn, mr), an(Md, mr);
     for (keel::usize i = 0; i < Mn; ++i) bn[i] = num.elemAsDouble(i);
     for (keel::usize i = 0; i < Md; ++i) an[i] = den.elemAsDouble(i);
-    const auto r = keel::comm::noise_bw(bn.as_ref(), an.as_ref(), Nsamp, fs);
+    const auto r = stem::comm::noise_bw(bn.as_ref(), an.as_ref(), Nsamp, fs);
     return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
 }
 
@@ -295,9 +295,9 @@ berconfint(keel::f64 numErrs, keel::f64 numBits, keel::f64 level,
 
     // Clopper-Pearson exact binomial CI.
     const keel::f64 lo = (k == 0.0) ? 0.0
-                                    : keel::specfun::betaincinv(alpha / 2.0, k, n - k + 1.0);
+                                    : stem::specfun::betaincinv(alpha / 2.0, k, n - k + 1.0);
     const keel::f64 hi = (k == n)   ? 1.0
-                                    : keel::specfun::betaincinv(1.0 - alpha / 2.0, k + 1.0, n - k);
+                                    : stem::specfun::betaincinv(1.0 - alpha / 2.0, k + 1.0, n - k);
 
     Value berV = Value::scalar(ber, mr);
     Value ciV  = Value::matrix(1, 2, ValueType::DOUBLE, mr);

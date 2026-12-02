@@ -1,10 +1,10 @@
 // toolboxes/comm/src/eq/scrambler.cpp
 //
-// Multiplicative scrambler / descrambler, delegated to keel::comm.
+// Multiplicative scrambler / descrambler, delegated to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/memory.h>
@@ -70,7 +70,7 @@ Value scrambler(const Value &x, const Value &poly,
     scrambler_argcheck(polyVec, state, "scrambler", "numkit:scrambler:state");
 
     keel::Array<keel::u8> y(xBits.size(), 0, scratch.allocator());
-    (void)keel::comm::scramble(xBits, polyVec, state, y);
+    (void)stem::comm::scramble(xBits, polyVec, state, y);
     return packDoubles(mr, y);
 }
 
@@ -84,7 +84,7 @@ Value descrambler(const Value &y, const Value &poly,
     scrambler_argcheck(polyVec, state, "descrambler", "numkit:descrambler:state");
 
     keel::Array<keel::u8> x(yBits.size(), 0, scratch.allocator());
-    (void)keel::comm::descramble(yBits, polyVec, state, x);
+    (void)stem::comm::descramble(yBits, polyVec, state, x);
     return packDoubles(mr, x);
 }
 

@@ -1,12 +1,12 @@
 // toolboxes/comm/src/source/dpcmopt.cpp
 //
 // DPCM parameter optimiser delegating Yule-Walker / Levinson-Durbin
-// and Lloyd-Max residual quantizer design to keel::comm.
+// and Lloyd-Max residual quantizer design to stem::comm.
 
 #include <keel/arena.h>
 #include <keel/algo.h>
 #include <keel/array.h>
-#include <keel/comm.h>
+#include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/math.h>
 #include <keel/memory.h>
@@ -45,21 +45,21 @@ DpcmOptResult dpcmopt(const Value &training_set, keel::i32 ord,
     keel::Array<keel::f64> x(N, 0.0, scratch.allocator());
     for (keel::usize i = 0; i < N; ++i) x[i] = training_set.elemAsDouble(i);
 
-    keel::Result<keel::comm::DpcmOptResult> optRes = keel::ErrorCode::InvalidArgument;
+    keel::Result<stem::comm::DpcmOptResult> optRes = keel::ErrorCode::InvalidArgument;
     if (ini_codebook.isEmpty()) {
-        optRes = keel::comm::dpcm_opt(x.as_ref(), ord, scratch.allocator());
+        optRes = stem::comm::dpcm_opt(x.as_ref(), ord, scratch.allocator());
     } else if (ini_codebook.numel() == 1) {
         const keel::i64 K = keel::as<keel::i64>(keel::floor(ini_codebook.toScalar()));
         if (K < 1)
             throw Error("lloyds: ini_codebook count must be positive",
                         0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
-        optRes = keel::comm::dpcm_opt(x.as_ref(), ord, keel::as<keel::usize>(K),
+        optRes = stem::comm::dpcm_opt(x.as_ref(), ord, keel::as<keel::usize>(K),
                                       scratch.allocator());
     } else {
         keel::Array<keel::f64> init_cb(ini_codebook.numel(), 0.0, scratch.allocator());
         for (keel::usize i = 0; i < ini_codebook.numel(); ++i)
             init_cb[i] = ini_codebook.elemAsDouble(i);
-        optRes = keel::comm::dpcm_opt(x.as_ref(), ord, init_cb.as_ref(), scratch.allocator());
+        optRes = stem::comm::dpcm_opt(x.as_ref(), ord, init_cb.as_ref(), scratch.allocator());
     }
     if (!optRes.is_ok())
         throw Error("lloyds: training set must span a positive range",
