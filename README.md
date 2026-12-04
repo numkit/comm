@@ -9,6 +9,14 @@ High-performance digital and analog communications algorithms with MATLAB R2025b
 
 ---
 
+## SAST Tools
+
+[![PVS-Studio](https://img.shields.io/badge/PVS--Studio-SAST%20Verified-01a8e5?style=for-the-badge)](https://pvs-studio.com/pvs-studio/?utm_source=website&utm_medium=github&utm_campaign=open_source)
+
+[PVS-Studio](https://pvs-studio.com/pvs-studio/?utm_source=website&utm_medium=github&utm_campaign=open_source) - static code analyzer for Enterprise (C, C++, C#, Go, and Java) and Web (JS and TS) development.
+
+---
+
 ## Features
 
 - **Digital Modulation**: PSK (`pskmod`, `pskdemod`), DPSK (`dpskmod`, `dpskdemod`), PAM (`pammod`, `pamdemod`), QAM (`qammod`, `qamdemod`, `genqammod`, `genqamdemod`, `mil188qammod`, `mil188qamdemod`), APSK (`apskmod`, `apskdemod`), FSK (`fskmod`, `fskdemod`), MSK (`mskmod`, `mskdemod`), OFDM (`ofdmmod`, `ofdmdemod`), constellation normalization (`modnorm`).
