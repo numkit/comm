@@ -4,6 +4,7 @@
 
 #include <keel/arena.h>
 #include <keel/array.h>
+#include <keel/vmath.h>
 #include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
@@ -47,8 +48,9 @@ Value fskmod(const Value &x, keel::i32 M, keel::f64 freq_sep, keel::i32 nsamp,
     if (Nout == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::Array<keel::i32> syms(Nsym, 0, scratch.allocator());
-    for (keel::usize i = 0; i < Nsym; ++i) syms[i] = keel::as<keel::i32>(x.elemAsDouble(i));
+    for (keel::usize i = 0; i < Nsym; ++i) syms[i] = keel::as<keel::i32>(xv[i]);
 
     (void)stem::comm::fsk_mod(syms.as_ref(), M, freq_sep, nsamp, fs, phase_continuity == "cont",
                               parseOrder(symbol_order),
@@ -66,19 +68,10 @@ Value fskdemod(const Value &y, keel::i32 M, keel::f64 freq_sep, keel::i32 nsamp,
     if (Nsym == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::c64> samples(Nsamps, keel::c64(0.0, 0.0), scratch.allocator());
-    if (y.type() == ValueType::COMPLEX) {
-        const keel::c64 *yd = y.complexData();
-        for (keel::usize i = 0; i < Nsamps; ++i) samples[i] = yd[i];
-    } else {
-        for (keel::usize i = 0; i < Nsamps; ++i) samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-    }
-
     keel::Array<keel::i32> syms(Nsym, 0, scratch.allocator());
-    (void)stem::comm::fsk_demod(samples.as_ref(), M, freq_sep, nsamp, fs, parseOrder(symbol_order),
+    (void)stem::comm::fsk_demod(y.viewComplex(scratch), M, freq_sep, nsamp, fs, parseOrder(symbol_order),
                                 syms.as_mut_ref(), scratch.allocator());
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < Nsym; ++i) od[i] = keel::as<keel::f64>(syms[i]);
+    keel::vmath::convert(syms.data(), out.doubleDataMut(), Nsym);
     return out;
 }
 
@@ -97,17 +90,8 @@ Value ofdmmod(const Value &in, keel::i32 nfft, keel::i32 cplen, keel::Allocator 
     if (nsym == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::usize nin = nfft_u * nsym;
-    keel::Array<keel::c64> in_c(nin, keel::c64(0.0, 0.0), scratch.allocator());
-    if (in.type() == ValueType::COMPLEX) {
-        const keel::c64 *src = in.complexData();
-        for (keel::usize i = 0; i < nin; ++i) in_c[i] = src[i];
-    } else {
-        for (keel::usize i = 0; i < nin; ++i) in_c[i] = keel::c64(in.elemAsDouble(i), 0.0);
-    }
-
     (void)stem::comm::ofdm_mod(
-        keel::MatRef<keel::c64>(in_c.as_ref(), nfft_u, nsym),
+        in.viewMatComplex(scratch),
         cp_u,
         keel::MutArrayRef<keel::c64>(out.complexDataMut(), nout),
         scratch.allocator());
@@ -134,16 +118,8 @@ Value ofdmdemod(const Value &in, keel::i32 nfft, keel::i32 cplen, keel::i32 symo
     if (nsym == 0) return out;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::c64> in_c(nsamps, keel::c64(0.0, 0.0), scratch.allocator());
-    if (in.type() == ValueType::COMPLEX) {
-        const keel::c64 *src = in.complexData();
-        for (keel::usize i = 0; i < nsamps; ++i) in_c[i] = src[i];
-    } else {
-        for (keel::usize i = 0; i < nsamps; ++i) in_c[i] = keel::c64(in.elemAsDouble(i), 0.0);
-    }
-
     (void)stem::comm::ofdm_demod(
-        in_c.as_ref(),
+        in.viewComplex(scratch),
         cp_u,
         keel::as<keel::usize>(symoffset),
         keel::MutMatRef<keel::c64>(

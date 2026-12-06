@@ -41,8 +41,8 @@ keel::Array<keel::f64> readPhases(const Value &v, keel::usize numRings, keel::Al
     const keel::usize n = v.numel();
     if (n == 0) return keel::Array<keel::f64>(alloc);
     if (n == 1 && numRings > 1) return keel::Array<keel::f64>(numRings, v.elemAsDouble(0), alloc);
-    keel::Array<keel::f64> out(n, 0.0, alloc);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
+    keel::Array<keel::f64> out(n, alloc);
+    v.copyAsDouble(out.as_mut_ref());
     return out;
 }
 
@@ -50,8 +50,10 @@ keel::Array<keel::i32> readMapping(const Value &v, keel::usize Ntot, keel::Alloc
 {
     keel::Array<keel::i32> out(Ntot, 0, alloc);
     if (!v.isEmpty()) {
+        auto scratch = keel::get_scratch(alloc);
+        const auto vv = v.viewDouble(scratch);
         for (keel::usize i = 0; i < Ntot; ++i) {
-            const keel::i32 m = keel::as<keel::i32>(v.elemAsDouble(i));
+            const keel::i32 m = keel::as<keel::i32>(vv[i]);
             if (m < 0 || keel::as<keel::usize>(m) >= Ntot)
                 throw Error("apsk: SymbolMapping out of range",
                             0, 0, "apsk", "", "numkit:apsk:Mapping");
@@ -87,9 +89,10 @@ Value apskmod(const Value &x, keel::ArrayRef<keel::usize> M, keel::ArrayRef<keel
     }
 
     const keel::usize Nx = x.numel();
+    const auto xv = x.viewDouble(scratch);
     keel::Array<keel::i32> syms(Nx, 0, scratch.allocator());
     for (keel::usize i = 0; i < Nx; ++i) {
-        const keel::i64 xi = keel::as<keel::i64>(x.elemAsDouble(i));
+        const keel::i64 xi = keel::as<keel::i64>(xv[i]);
         if (xi < 0 || keel::as<keel::usize>(xi) >= Ntot)
             throw Error("apskmod: input index out of range [0, sum(M)-1]",
                         0, 0, "apskmod", "", "numkit:apskmod:OutOfRange");
@@ -119,16 +122,8 @@ Value apskdemod(const Value &y, keel::ArrayRef<keel::usize> M, keel::ArrayRef<ke
     const auto mapping = readMapping(mapping_v, Ntot, scratch.allocator());
 
     const keel::usize Ny = y.numel();
-    keel::Array<keel::c64> samples(Ny, keel::c64(0.0, 0.0), scratch.allocator());
-    if (y.isComplex()) {
-        const keel::c64 *yd = y.complexData();
-        for (keel::usize i = 0; i < Ny; ++i) samples[i] = yd[i];
-    } else {
-        for (keel::usize i = 0; i < Ny; ++i) samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-    }
-
     keel::Array<keel::i32> idx(Ny, 0, scratch.allocator());
-    (void)stem::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
+    (void)stem::comm::genqam_demod(y.viewComplex(scratch), C.as_ref(), idx.as_mut_ref());
 
     Value out = Value::matrix(y.dims().rows(), y.dims().cols(), ValueType::DOUBLE, mr);
     keel::f64 *o = out.doubleDataMut();

@@ -4,6 +4,7 @@
 
 #include <keel/arena.h>
 #include <keel/array.h>
+#include <keel/vmath.h>
 #include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
@@ -76,8 +77,9 @@ Value pammod(const Value &x, keel::i32 M, keel::f64 ini_phase,
     const keel::usize N = x.numel();
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(x.elemAsDouble(i));
+    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(xv[i]);
     (void)stem::comm::pam_mod(syms, keel::as<keel::i32>(M), ini_phase,
                               parseOrder(symbol_order), {out.complexDataMut(), N});
     return out;
@@ -92,17 +94,9 @@ Value pamdemod(const Value &y, keel::i32 M, keel::f64 ini_phase,
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    if (y.type() == ValueType::COMPLEX) {
-        (void)stem::comm::pam_demod({y.complexData(), N}, keel::as<keel::i32>(M), ini_phase,
-                                    parseOrder(symbol_order), syms);
-    } else {
-        keel::Array<keel::c64> samples(N, scratch.allocator());
-        for (keel::usize i = 0; i < N; ++i) samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-        (void)stem::comm::pam_demod(samples, keel::as<keel::i32>(M), ini_phase,
-                                    parseOrder(symbol_order), syms);
-    }
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(syms[i]);
+    (void)stem::comm::pam_demod(y.viewComplex(scratch), keel::as<keel::i32>(M), ini_phase,
+                                parseOrder(symbol_order), syms);
+    keel::vmath::convert(syms.data(), out.doubleDataMut(), N);
     return out;
 }
 
@@ -114,8 +108,9 @@ Value qammod(const Value &x, keel::i32 M, keel::StringRef symbol_order,
     const keel::usize N = x.numel();
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(x.elemAsDouble(i));
+    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(xv[i]);
     (void)stem::comm::qam_mod(syms, keel::as<keel::i32>(M), parseOrder(symbol_order),
                               unit_power, {out.complexDataMut(), N});
     return out;
@@ -130,17 +125,9 @@ Value qamdemod(const Value &y, keel::i32 M, keel::StringRef symbol_order,
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    if (y.type() == ValueType::COMPLEX) {
-        (void)stem::comm::qam_demod({y.complexData(), N}, keel::as<keel::i32>(M),
-                                    parseOrder(symbol_order), unit_power, syms);
-    } else {
-        keel::Array<keel::c64> samples(N, scratch.allocator());
-        for (keel::usize i = 0; i < N; ++i) samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-        (void)stem::comm::qam_demod(samples, keel::as<keel::i32>(M),
-                                    parseOrder(symbol_order), unit_power, syms);
-    }
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(syms[i]);
+    (void)stem::comm::qam_demod(y.viewComplex(scratch), keel::as<keel::i32>(M),
+                                parseOrder(symbol_order), unit_power, syms);
+    keel::vmath::convert(syms.data(), out.doubleDataMut(), N);
     return out;
 }
 
@@ -151,14 +138,8 @@ Value modnorm(const Value &ref, keel::StringRef type, keel::f64 target, keel::Al
     if (N == 0) return Value::scalar(1.0, mr);
     const auto mode = (type == "avpow") ? stem::comm::NormMode::AveragePower
                                         : stem::comm::NormMode::PeakPower;
-    if (ref.type() == ValueType::COMPLEX) {
-        const auto r = stem::comm::modnorm({ref.complexData(), N}, mode, target);
-        return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
-    }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::c64> c(N, scratch.allocator());
-    for (keel::usize i = 0; i < N; ++i) c[i] = keel::c64(ref.elemAsDouble(i), 0.0);
-    const auto r = stem::comm::modnorm(c, mode, target);
+    const auto r = stem::comm::modnorm(ref.viewComplex(scratch), mode, target);
     return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
 }
 

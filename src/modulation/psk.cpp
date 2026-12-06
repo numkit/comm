@@ -4,6 +4,7 @@
 
 #include <keel/arena.h>
 #include <keel/array.h>
+#include <keel/vmath.h>
 #include <stem/comm.h>
 #include <keel/complex.h>
 #include <keel/core.h>
@@ -70,8 +71,9 @@ Value pskmod(const Value &x, keel::i32 M, keel::f64 ini_phase,
     const keel::usize N = x.numel();
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(x.elemAsDouble(i));
+    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(xv[i]);
     (void)stem::comm::psk_mod(syms, keel::as<keel::i32>(M), ini_phase,
                               parseOrder(symbol_order), {out.complexDataMut(), N});
     return out;
@@ -86,17 +88,9 @@ Value pskdemod(const Value &y, keel::i32 M, keel::f64 ini_phase,
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    if (y.type() == ValueType::COMPLEX) {
-        (void)stem::comm::psk_demod({y.complexData(), N}, keel::as<keel::i32>(M), ini_phase,
-                                    parseOrder(symbol_order), syms);
-    } else {
-        keel::Array<keel::c64> samples(N, scratch.allocator());
-        for (keel::usize i = 0; i < N; ++i) samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-        (void)stem::comm::psk_demod(samples, keel::as<keel::i32>(M), ini_phase,
-                                    parseOrder(symbol_order), syms);
-    }
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(syms[i]);
+    (void)stem::comm::psk_demod(y.viewComplex(scratch), keel::as<keel::i32>(M), ini_phase,
+                                parseOrder(symbol_order), syms);
+    keel::vmath::convert(syms.data(), out.doubleDataMut(), N);
     return out;
 }
 
@@ -108,8 +102,9 @@ Value dpskmod(const Value &x, keel::i32 M, keel::f64 phase_rot,
     const keel::usize N = x.numel();
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(x.elemAsDouble(i));
+    for (keel::usize i = 0; i < N; ++i) syms[i] = keel::as<keel::i32>(xv[i]);
     (void)stem::comm::dpsk_mod(syms, keel::as<keel::i32>(M), phase_rot,
                                parseOrder(symbol_order), {out.complexDataMut(), N});
     return out;
@@ -124,17 +119,9 @@ Value dpskdemod(const Value &y, keel::i32 M, keel::f64 phase_rot,
     if (N == 0) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(N, scratch.allocator());
-    if (y.type() == ValueType::COMPLEX) {
-        (void)stem::comm::dpsk_demod({y.complexData(), N}, keel::as<keel::i32>(M), phase_rot,
-                                     parseOrder(symbol_order), syms);
-    } else {
-        keel::Array<keel::c64> samples(N, scratch.allocator());
-        for (keel::usize i = 0; i < N; ++i) samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-        (void)stem::comm::dpsk_demod(samples, keel::as<keel::i32>(M), phase_rot,
-                                     parseOrder(symbol_order), syms);
-    }
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = keel::as<keel::f64>(syms[i]);
+    (void)stem::comm::dpsk_demod(y.viewComplex(scratch), keel::as<keel::i32>(M), phase_rot,
+                                 parseOrder(symbol_order), syms);
+    keel::vmath::convert(syms.data(), out.doubleDataMut(), N);
     return out;
 }
 
