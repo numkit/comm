@@ -14,6 +14,7 @@
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -447,9 +448,7 @@ DecodeResult decode(const Value &code, keel::i64 n, keel::i64 k,
                 d[c * numWords + w] = keel::as<keel::f64>(msg_words[c * numWords + w]);
     }
 
-    res.err = Value::matrix(numWords, 1, ValueType::DOUBLE, mr);
-    keel::f64 *ed = res.err.doubleDataMut();
-    for (keel::usize w = 0; w < numWords; ++w) ed[w] = keel::as<keel::f64>(err_cnt[w]);
+    res.err = ops::fromVectorDouble(err_cnt.as_ref(), false, mr);
     return res;
 }
 

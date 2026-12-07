@@ -9,6 +9,7 @@
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <numkit/comm/modulation/generic_qam.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -74,10 +75,7 @@ Value genqamdemod(const Value &y, const Value &constellation, keel::Allocator *m
     keel::Array<keel::i32> idx(N, 0, scratch.allocator());
     (void)stem::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
 
-    Value out = Value::matrix(y.dims().rows(), y.dims().cols(), ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) o[i] = keel::as<keel::f64>(idx[i]);
-    return out;
+    return ops::fromBufferDouble(y.dims(), idx.as_ref(), mr);
 }
 
 } // namespace numkit::comm

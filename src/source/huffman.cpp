@@ -11,6 +11,7 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <numkit/comm/source/huffman.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -142,13 +143,7 @@ Value huffmanenco(const Value &sig, const Value &dict, keel::Allocator *mr)
         throw Error("huffmanenco: failed to encode symbols",
                     0, 0, "huffmanenco", "", "numkit:huffmanenco:Encode");
     const auto &encoded = *encRes;
-
-    const bool row = isRowOriented(sig);
-    const keel::usize M = encoded.size();
-    Value out = Value::matrix(row ? 1 : M, row ? M : 1, ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
-    for (keel::usize i = 0; i < M; ++i) o[i] = keel::as<keel::f64>(encoded[i]);
-    return out;
+    return ops::fromVectorDouble(encoded.as_ref(), isRowOriented(sig), mr);
 }
 
 Value huffmandeco(const Value &bits, const Value &dict, keel::Allocator *mr)
@@ -158,13 +153,9 @@ Value huffmandeco(const Value &bits, const Value &dict, keel::Allocator *mr)
 
     const keel::usize N = bits.numel();
     keel::Array<keel::u8> bvec(N, 0u, scratch.allocator());
-    for (keel::usize i = 0; i < N; ++i) {
-        const keel::f64 v = bits.elemAsDouble(i);
-        if (v != 0.0 && v != 1.0)
-            throw Error("huffmandeco: input bits must be 0 or 1",
-                        0, 0, "huffmandeco", "", "numkit:huffmandeco:NonBit");
-        bvec[i] = keel::as<keel::u8>(v);
-    }
+    if (!bits.tryCopyBits01(bvec.as_mut_ref()))
+        throw Error("huffmandeco: input bits must be 0 or 1",
+                    0, 0, "huffmandeco", "", "numkit:huffmandeco:NonBit");
 
     auto symsRes = stem::comm::huffman_decode(bvec.as_ref(), fd.offsets.as_ref(),
                                               fd.bits.as_ref(), scratch.allocator());

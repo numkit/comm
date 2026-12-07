@@ -6,8 +6,10 @@
 #include <keel/array.h>
 #include <stem/comm.h>
 #include <keel/core.h>
+#include <keel/math.h>
 #include <keel/memory.h>
 #include <numkit/comm/source/dpcm.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -52,15 +54,15 @@ dpcmenco(const Value &sig, const Value &codebook,
     keel::Array<keel::usize> idx(N, 0u, scratch.allocator());
 
     const bool row = isRow(sig);
-    Value indx_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    Value quanterr_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
+    Value quanterr_v = (N == 0u)
+        ? Value::matrix(row ? 1 : 0u, row ? 0u : 1, ValueType::DOUBLE, mr)
+        : Value::matrixUninit(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
     (void)stem::comm::dpcm_encode(sv.as_ref(), cv.as_ref(), pv.as_ref(), pr.as_ref(),
                                   idx.as_mut_ref(),
                                   keel::MutArrayRef<keel::f64>(quanterr_v.doubleDataMut(), N),
                                   scratch.allocator());
 
-    keel::f64 *oi = indx_v.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) oi[i] = keel::as<keel::f64>(idx[i]);
+    Value indx_v = ops::fromVectorDouble(idx.as_ref(), row, mr);
     return {keel::move(indx_v), keel::move(quanterr_v)};
 }
 
@@ -78,7 +80,7 @@ dpcmdeco(const Value &indx, const Value &codebook,
     keel::Array<keel::usize> iv(N, 0u, scratch.allocator());
     for (keel::usize i = 0; i < N; ++i) {
         const keel::f64 v = indx.elemAsDouble(i);
-        if (!(v >= 0.0) || v >= keel::as<keel::f64>(K))
+        if (!keel::is_finite(v) || !(v >= 0.0) || v >= keel::as<keel::f64>(K))
             throw Error("dpcmdeco: index out of codebook range",
                         0, 0, "dpcmdeco", "", "numkit:dpcmdeco:OutOfRange");
         iv[i] = keel::as<keel::usize>(v);

@@ -14,6 +14,7 @@
 #include <keel/string.h>
 #include <keel/utf8.h>
 #include <numkit/comm/coding/convcoding.hpp>
+#include <numkit/ops/value_factory.hpp>
 
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -118,12 +119,12 @@ Value convenc(const Value &msg, const Value &trellis, keel::Allocator *mr)
     const keel::usize L = msg.numel();
     const keel::usize outLen = L * keel::as<keel::usize>(tb.n);
     const bool col = (msg.dims().cols() == 1 && msg.dims().rows() > 1);
-    Value out = col ? Value::matrix(outLen, 1, ValueType::DOUBLE, mr)
-                    : Value::matrix(1, outLen, ValueType::DOUBLE, mr);
-    if (outLen == 0 || tb.numStates == 0) return out;
+    if (outLen == 0 || tb.numStates == 0)
+        return col ? Value::matrix(outLen, 1, ValueType::DOUBLE, mr)
+                   : Value::matrix(1, outLen, ValueType::DOUBLE, mr);
 
     keel::Array<keel::u8> in_bits(L, 0u, scratch.allocator());
-    for (keel::usize i = 0; i < L; ++i) in_bits[i] = (msg.elemAsDouble(i) != 0.0) ? 1u : 0u;
+    msg.copyAsLogicalBytes(in_bits.as_mut_ref());
     keel::Array<keel::u8> out_bits(outLen, 0u, scratch.allocator());
     (void)stem::comm::convenc(
         in_bits.as_ref(),
@@ -131,9 +132,7 @@ Value convenc(const Value &msg, const Value &trellis, keel::Allocator *mr)
         keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
         tb.n, out_bits.as_mut_ref());
 
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < outLen; ++i) od[i] = keel::as<keel::f64>(out_bits[i]);
-    return out;
+    return ops::fromVectorDouble(out_bits.as_ref(), !col, mr);
 }
 
 Value vitdec(const Value &code, const Value &trellis, keel::i64 /*tblen*/,
@@ -164,12 +163,12 @@ Value vitdec(const Value &code, const Value &trellis, keel::i64 /*tblen*/,
 
     const keel::usize L = total / keel::as<keel::usize>(tb.n);
     const bool col = (code.dims().cols() == 1 && code.dims().rows() > 1);
-    Value out = col ? Value::matrix(L, 1, ValueType::DOUBLE, mr)
-                    : Value::matrix(1, L, ValueType::DOUBLE, mr);
-    if (L == 0 || tb.numStates == 0) return out;
+    if (L == 0 || tb.numStates == 0)
+        return col ? Value::matrix(L, 1, ValueType::DOUBLE, mr)
+                   : Value::matrix(1, L, ValueType::DOUBLE, mr);
 
     keel::Array<keel::u8> in_bits(total, 0u, scratch.allocator());
-    for (keel::usize i = 0; i < total; ++i) in_bits[i] = (code.elemAsDouble(i) != 0.0) ? 1u : 0u;
+    code.copyAsLogicalBytes(in_bits.as_mut_ref());
     keel::Array<keel::u8> out_bits(L, 0u, scratch.allocator());
     (void)stem::comm::vitdec_hard(
         in_bits.as_ref(),
@@ -177,9 +176,7 @@ Value vitdec(const Value &code, const Value &trellis, keel::i64 /*tblen*/,
         keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
         tb.n, mode == "term", out_bits.as_mut_ref(), scratch.allocator());
 
-    keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < L; ++i) od[i] = keel::as<keel::f64>(out_bits[i]);
-    return out;
+    return ops::fromVectorDouble(out_bits.as_ref(), !col, mr);
 }
 
 Value istrellis(const Value &S, keel::Allocator *mr)
