@@ -4,6 +4,7 @@
 
 #include <keel/arena.h>
 #include <keel/array.h>
+#include <keel/bits.h>
 #include <stem/comm.h>
 #include <keel/core.h>
 #include <keel/math.h>
@@ -79,7 +80,7 @@ Value arithdeco(const Value &code, const Value &counts, keel::usize len, keel::A
 
     keel::u64 total = 0ULL;
     for (keel::usize i = 0; i < cnt.size(); ++i) total += cnt[i];
-    const keel::i32 wordLen = keel::as<keel::i32>(keel::ceil(keel::log2(keel::as<keel::f64>(total)))) + 2;
+    const keel::i32 wordLen = keel::bit_ceil_log2(total) + 2;
 
     const keel::usize Lcode = code.numel();
     if (Lcode < keel::as<keel::usize>(wordLen))
