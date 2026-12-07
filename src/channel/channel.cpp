@@ -1,5 +1,6 @@
 // toolboxes/comm/src/channel/channel.cpp
 
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <stem/comm.h>
 #include <keel/complex.h>
@@ -31,10 +32,9 @@ keel::f64 avg_power(const Value &x) {
         const keel::c64 *cd = x.complexData();
         for (keel::usize i = 0; i < N; ++i) s += keel::norm(cd[i]);
     } else {
-        for (keel::usize i = 0; i < N; ++i) {
-            const keel::f64 v = x.elemAsDouble(i);
-            s += v * v;
-        }
+        auto scratch = keel::get_scratch();
+        const auto xv = x.viewDouble(scratch);
+        for (keel::usize i = 0; i < N; ++i) s += xv[i] * xv[i];
     }
     return s / keel::f64(N);
 }
@@ -48,8 +48,10 @@ Value elementwise(keel::Allocator *mr, const Value &x, Op op) {
     if (d.is3D()) out = Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr);
     else          out = Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
     if (N == 0) return out;
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::f64 *od = out.doubleDataMut();
-    for (keel::usize i = 0; i < N; ++i) od[i] = op(x.elemAsDouble(i));
+    for (keel::usize i = 0; i < N; ++i) od[i] = op(xv[i]);
     return out;
 }
 
@@ -162,9 +164,11 @@ Value awgn(::numkit::ops::RngContext &rng, const Value &x, keel::f64 snr_db, kee
             od[i] = xd[i] + keel::c64(re, im);
         }
     } else {
+        auto scratch = keel::get_scratch(mr);
+        const auto xv = x.viewDouble(scratch);
         keel::f64 *od = out.doubleDataMut();
         for (keel::usize i = 0; i < N; ++i)
-            od[i] = x.elemAsDouble(i) + sigma * rng.nextNormal();
+            od[i] = xv[i] + sigma * rng.nextNormal();
     }
     return out;
 }
@@ -207,9 +211,11 @@ Value bsc(::numkit::ops::RngContext &rng, const Value &x, keel::f64 p, keel::All
     if (x.isScalar()) out = Value::matrix(1, 1, ValueType::DOUBLE, mr);
     else if (d.is3D())out = Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr);
     else              out = Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     keel::f64 *od = out.doubleDataMut();
     for (keel::usize i = 0; i < N; ++i) {
-        const keel::i32 b = (keel::i32)x.elemAsDouble(i) & 1;
+        const keel::i32 b = keel::as<keel::i32>(xv[i]) & 1;
         od[i] = keel::f64(rng.nextUniform() < p ? (b ^ 1) : b);
     }
     return out;
@@ -240,11 +246,12 @@ Value marcumq(const Value &a_v, const Value &b_v, keel::i32 m,
     const keel::usize N = keel::max(Na, Nb);
     Value out = Value::matrix((Na > Nb) ? Na : Nb, 1, ValueType::DOUBLE, mr);
     if (N == 0) return out;
+    auto scratch = keel::get_scratch(mr);
+    const auto av = a_v.viewDouble(scratch);
+    const auto bv = b_v.viewDouble(scratch);
     keel::f64 *od = out.doubleDataMut();
     for (keel::usize i = 0; i < N; ++i) {
-        const keel::f64 a = a_v.elemAsDouble(Na > 1 ? i : 0);
-        const keel::f64 b = b_v.elemAsDouble(Nb > 1 ? i : 0);
-        od[i] = stem::specfun::marcumq(a, b, m);
+        od[i] = stem::specfun::marcumq(av[Na > 1 ? i : 0], bv[Nb > 1 ? i : 0], m);
     }
     return out;
 }
@@ -273,12 +280,8 @@ Value noisebw(const Value &num, const Value &den, keel::i32 Nsamp,
               keel::f64 fs, keel::Allocator *mr)
 {
     noisebw_argcheck(num, den, Nsamp, fs);
-    const keel::usize Mn = num.numel();
-    const keel::usize Md = den.numel();
-    keel::Array<keel::f64> bn(Mn, mr), an(Md, mr);
-    for (keel::usize i = 0; i < Mn; ++i) bn[i] = num.elemAsDouble(i);
-    for (keel::usize i = 0; i < Md; ++i) an[i] = den.elemAsDouble(i);
-    const auto r = stem::comm::noise_bw(bn.as_ref(), an.as_ref(), Nsamp, fs);
+    auto scratch = keel::get_scratch(mr);
+    const auto r = stem::comm::noise_bw(num.viewDouble(scratch), den.viewDouble(scratch), Nsamp, fs);
     return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
 }
 

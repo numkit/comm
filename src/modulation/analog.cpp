@@ -15,6 +15,7 @@
 #include <numkit/comm/modulation/analog.hpp>
 
 #include <numkit/dsp/filter.hpp>
+#include <numkit/ops/slice_iter.hpp>
 #include <numkit/signal/filter_design/filter_design.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -41,23 +42,11 @@ template <typename Fn>
 Value runRealCols(const Value &x, keel::Allocator *mr, Fn &&fn)
 {
     const auto &d = x.dims();
-    keel::usize H = d.rows();
-    keel::usize W = d.cols();
-    const bool was_row = (H == 1 && W >= 1);
-    if (was_row) keel::swap(H, W);
-
-    Value out = was_row ? Value::matrix(1, H, ValueType::DOUBLE, mr)
-                        : Value::matrix(H, W, ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::f64> col(H, 0.0, scratch.allocator());
-    for (keel::usize c = 0; c < W; ++c) {
-        for (keel::usize r = 0; r < H; ++r)
-            col[r] = was_row ? x.elemAsDouble(r) : x.elemAsDouble(c * H + r);
-        fn(col.as_ref(), keel::MutArrayRef<keel::f64>(od + c * H, H), scratch.allocator());
-    }
-    return out;
+    const keel::usize sliceLen = (d.rows() == 1 && d.cols() >= 1) ? d.cols() : d.rows();
+    return numkit::ops::transformVecOrCols(
+        x, sliceLen, mr,
+        [&](keel::usize, keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
+            keel::Allocator *alloc) { fn(in, out, alloc); });
 }
 
 Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 ini_phase,
@@ -67,10 +56,12 @@ Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 ini_p
     const keel::usize N = y.numel();
     Value yc = Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
     keel::f64 *yo = yc.doubleDataMut();
+    auto scratch = keel::get_scratch(mr);
+    const auto yv = y.viewDouble(scratch);
     const keel::f64 twoPiFc = keel::kTau * fc;
     const keel::f64 inv_fs = 1.0 / fs;
     for (keel::usize i = 0; i < N; ++i)
-        yo[i] = y.elemAsDouble(i) * keel::cos(twoPiFc * (keel::as<keel::f64>(i) * inv_fs) + ini_phase);
+        yo[i] = yv[i] * keel::cos(twoPiFc * (keel::as<keel::f64>(i) * inv_fs) + ini_phase);
 
     auto [b, a] = numkit::signal::butter(5, fc * 2.0 / fs, "low", mr);
     Value z = numkit::signal::filtfilt(b, a, yc, mr);
@@ -135,8 +126,10 @@ Value mskmod(const Value &x, keel::i32 nSamp, keel::f64 ini_phase, keel::Allocat
     if (nSamp <= 0)
         throw Error("mskmod: nSamp must be a positive integer",
                     0, 0, "mskmod", "", "numkit:mskmod:nSamp");
-    for (keel::usize i = 0; i < x.numel(); ++i) {
-        const keel::f64 xi = x.elemAsDouble(i);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
+    for (keel::usize i = 0; i < xv.size(); ++i) {
+        const keel::f64 xi = xv[i];
         if (xi != 0.0 && xi != 1.0)
             throw Error("mskmod: input must be binary (0 or 1)",
                         0, 0, "mskmod", "", "numkit:mskmod:NotBinary");
@@ -152,11 +145,10 @@ Value mskmod(const Value &x, keel::i32 nSamp, keel::f64 ini_phase, keel::Allocat
                         : Value::matrix(Nout, W, ValueType::COMPLEX, mr);
     keel::c64 *od = out.complexDataMut();
 
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u8> bits(H, 0u, scratch.allocator());
     for (keel::usize c = 0; c < W; ++c) {
         for (keel::usize r = 0; r < H; ++r) {
-            const keel::f64 xi = was_row ? x.elemAsDouble(r) : x.elemAsDouble(c * H + r);
+            const keel::f64 xi = was_row ? xv[r] : xv[c * H + r];
             bits[r] = (xi != 0.0) ? 1u : 0u;
         }
         (void)stem::comm::msk_mod_diff(bits.as_ref(), nSamp, ini_phase,
@@ -181,25 +173,20 @@ Value mskdemod(const Value &y, keel::i32 nSamp, keel::f64 ini_phase,
                     0, 0, "mskdemod", "", "numkit:mskdemod:length");
 
     const keel::usize N = H / keel::as<keel::usize>(nSamp);
-    const bool cplx = y.isComplex();
-    Value out = was_row ? Value::matrix(1, N, ValueType::DOUBLE, mr)
-                        : Value::matrix(N, W, ValueType::DOUBLE, mr);
-    keel::f64 *od = out.doubleDataMut();
-
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto yv = y.viewComplex(scratch);
-    keel::Array<keel::u8> bits(N, 0u, scratch.allocator());
+    keel::Array<keel::u8> bits(N * W, 0u, scratch.allocator());
     keel::f64 lastPhase = ini_phase;
 
     for (keel::usize c = 0; c < W; ++c) {
         keel::ArrayRef<keel::c64> col(was_row ? yv.data() : (yv.data() + c * H), H);
-        const auto phRes = stem::comm::msk_demod_diff(col, nSamp, ini_phase, bits.as_mut_ref());
+        const auto phRes = stem::comm::msk_demod_diff(
+            col, nSamp, ini_phase, keel::MutArrayRef<keel::u8>(bits.data() + c * N, N));
         if (phRes.is_ok()) lastPhase = *phRes;
-        for (keel::usize k = 0; k < N; ++k)
-            od[c * N + k] = keel::as<keel::f64>(bits[k]);
     }
     if (phase_out) *phase_out = lastPhase;
-    return out;
+    return Value::fromBuffer(was_row ? Dims(1, N) : Dims(N, W), bits.as_ref(),
+                             ValueType::DOUBLE, mr);
 }
 
 Value ssbmod(const Value &x, keel::f64 fc, keel::f64 fs, keel::f64 ini_phase,

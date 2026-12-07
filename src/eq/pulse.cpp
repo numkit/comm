@@ -9,6 +9,7 @@
 // with the standard l'Hôpital limits at t = 0 and t = ±T/(4β).
 // Output normalised to unit energy, matching MATLAB R2025b.
 
+#include <keel/arena.h>
 #include <keel/array.h>
 #include <stem/comm.h>
 #include <keel/core.h>
@@ -116,10 +117,6 @@ Value gaussdesign(keel::f64 BT, keel::i32 span, keel::i32 sps,
     return r;
 }
 
-// ── rectpulse ───────────────────────────────────────────────────────
-// rectpulse(x, n) repeats each sample of x n times along the leading
-// non-singleton dimension. Vector inputs preserve orientation; matrix
-// inputs repeat each row n times (column count unchanged).
 Value rectpulse(const Value &x, keel::i32 n, keel::Allocator *mr)
 {
     rectpulse_argcheck(n);
@@ -127,45 +124,28 @@ Value rectpulse(const Value &x, keel::i32 n, keel::Allocator *mr)
     const auto &d = x.dims();
     const keel::usize H = d.rows();
     const keel::usize W = d.cols();
+    const keel::usize un = keel::as<keel::usize>(n);
     const bool is_row = (H == 1 && W >= 1);
-    const bool is_col = (W == 1 && H >= 1);
 
-    Value out;
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     if (is_row) {
-        out = Value::matrix(1, W * keel::as<keel::usize>(n), ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize c = 0; c < W; ++c) {
-            const keel::f64 v = x.elemAsDouble(c);
-            for (keel::i32 k = 0; k < n; ++k)
-                od[c * keel::as<keel::usize>(n) + keel::as<keel::usize>(k)] = v;
-        }
-    } else if (is_col) {
-        out = Value::matrix(H * keel::as<keel::usize>(n), 1, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize r = 0; r < H; ++r) {
-            const keel::f64 v = x.elemAsDouble(r);
-            for (keel::i32 k = 0; k < n; ++k)
-                od[r * keel::as<keel::usize>(n) + keel::as<keel::usize>(k)] = v;
-        }
-    } else {
-        const keel::usize Nh = H * keel::as<keel::usize>(n);
-        out = Value::matrix(Nh, W, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize c = 0; c < W; ++c) {
-            for (keel::usize r = 0; r < H; ++r) {
-                const keel::f64 v = x.elemAsDouble(c * H + r);
-                for (keel::i32 k = 0; k < n; ++k)
-                    od[c * Nh + r * keel::as<keel::usize>(n) + keel::as<keel::usize>(k)] = v;
-            }
-        }
+        const keel::usize No = W * un;
+        Value out = Value::matrix(1, No, ValueType::DOUBLE, mr);
+        (void)stem::comm::rectpulse_2d(
+            keel::MatRef<keel::f64>(xv, W, 1), un,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), No), No, 1));
+        return out;
     }
+    const keel::usize Ho = H * un;
+    Value out = Value::matrix(Ho, W, ValueType::DOUBLE, mr);
+    if (Ho == 0 || W == 0) return out;
+    (void)stem::comm::rectpulse_2d(
+        keel::MatRef<keel::f64>(xv, H, W), un,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Ho * W), Ho, W));
     return out;
 }
 
-// ── intdump ─────────────────────────────────────────────────────────
-// Inverse of rectpulse: average each n consecutive samples along the
-// leading non-singleton dimension. Length along that axis must be
-// divisible by n.
 Value intdump(const Value &x, keel::i32 n, keel::Allocator *mr)
 {
     intdump_argcheck(x, n);
@@ -173,54 +153,25 @@ Value intdump(const Value &x, keel::i32 n, keel::Allocator *mr)
     const auto &d = x.dims();
     const keel::usize H = d.rows();
     const keel::usize W = d.cols();
-    const bool is_row = (H == 1 && W >= 1);
-    const bool is_col = (W == 1 && H >= 1);
     const keel::usize un = keel::as<keel::usize>(n);
+    const bool is_row = (H == 1 && W >= 1);
 
-    Value out;
+    auto scratch = keel::get_scratch(mr);
+    const auto xv = x.viewDouble(scratch);
     if (is_row) {
-        if (W % un != 0)
-            throw Error("intdump: row length must be a multiple of n",
-                        0, 0, "intdump", "", "numkit:intdump:size");
         const keel::usize Wo = W / un;
-        out = Value::matrix(1, Wo, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize c = 0; c < Wo; ++c) {
-            keel::f64 s = 0.0;
-            for (keel::usize k = 0; k < un; ++k)
-                s += x.elemAsDouble(c * un + k);
-            od[c] = s / keel::as<keel::f64>(un);
-        }
-    } else if (is_col) {
-        if (H % un != 0)
-            throw Error("intdump: column length must be a multiple of n",
-                        0, 0, "intdump", "", "numkit:intdump:size");
-        const keel::usize Ho = H / un;
-        out = Value::matrix(Ho, 1, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize r = 0; r < Ho; ++r) {
-            keel::f64 s = 0.0;
-            for (keel::usize k = 0; k < un; ++k)
-                s += x.elemAsDouble(r * un + k);
-            od[r] = s / keel::as<keel::f64>(un);
-        }
-    } else {
-        // Matrix: average n consecutive rows per column.
-        if (H % un != 0)
-            throw Error("intdump: row count must be a multiple of n",
-                        0, 0, "intdump", "", "numkit:intdump:size");
-        const keel::usize Ho = H / un;
-        out = Value::matrix(Ho, W, ValueType::DOUBLE, mr);
-        keel::f64 *od = out.doubleDataMut();
-        for (keel::usize c = 0; c < W; ++c) {
-            for (keel::usize r = 0; r < Ho; ++r) {
-                keel::f64 s = 0.0;
-                for (keel::usize k = 0; k < un; ++k)
-                    s += x.elemAsDouble(c * H + r * un + k);
-                od[c * Ho + r] = s / keel::as<keel::f64>(un);
-            }
-        }
+        Value out = Value::matrix(1, Wo, ValueType::DOUBLE, mr);
+        (void)stem::comm::intdump_2d(
+            keel::MatRef<keel::f64>(xv, W, 1), un,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Wo), Wo, 1));
+        return out;
     }
+    const keel::usize Ho = H / un;
+    Value out = Value::matrix(Ho, W, ValueType::DOUBLE, mr);
+    if (Ho == 0 || W == 0) return out;
+    (void)stem::comm::intdump_2d(
+        keel::MatRef<keel::f64>(xv, H, W), un,
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), Ho * W), Ho, W));
     return out;
 }
 
