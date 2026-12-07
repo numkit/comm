@@ -19,14 +19,8 @@ namespace {
 
 keel::Array<keel::c64> readComplex(const Value &v, keel::Allocator *alloc)
 {
-    const keel::usize n = v.numel();
-    keel::Array<keel::c64> out(n, keel::c64(0.0, 0.0), alloc);
-    if (v.isComplex()) {
-        const keel::c64 *src = v.complexData();
-        for (keel::usize i = 0; i < n; ++i) out[i] = src[i];
-    } else {
-        for (keel::usize i = 0; i < n; ++i) out[i] = keel::c64(v.elemAsDouble(i), 0.0);
-    }
+    keel::Array<keel::c64> out(v.numel(), alloc);
+    v.copyAsComplex(out.as_mut_ref());
     return out;
 }
 

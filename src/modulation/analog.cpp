@@ -187,16 +187,13 @@ Value mskdemod(const Value &y, keel::i32 nSamp, keel::f64 ini_phase,
     keel::f64 *od = out.doubleDataMut();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::c64> col(H, keel::c64(0.0, 0.0), scratch.allocator());
+    auto yv = y.viewComplex(scratch);
     keel::Array<keel::u8> bits(N, 0u, scratch.allocator());
     keel::f64 lastPhase = ini_phase;
 
     for (keel::usize c = 0; c < W; ++c) {
-        for (keel::usize r = 0; r < H; ++r) {
-            const keel::usize idx = was_row ? r : (c * H + r);
-            col[r] = cplx ? y.complexData()[idx] : keel::c64(y.elemAsDouble(idx), 0.0);
-        }
-        const auto phRes = stem::comm::msk_demod_diff(col.as_ref(), nSamp, ini_phase, bits.as_mut_ref());
+        keel::ArrayRef<keel::c64> col(was_row ? yv.data() : (yv.data() + c * H), H);
+        const auto phRes = stem::comm::msk_demod_diff(col, nSamp, ini_phase, bits.as_mut_ref());
         if (phRes.is_ok()) lastPhase = *phRes;
         for (keel::usize k = 0; k < N; ++k)
             od[c * N + k] = keel::as<keel::f64>(bits[k]);

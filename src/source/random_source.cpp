@@ -42,7 +42,7 @@ void parseAlphabet(const Value &a,
         pr.resize(K);
         bool any_imag = false;
         for (keel::usize k = 0; k < K; ++k) {
-            al[k] = a_cplx ? a.complexElem(k) : keel::c64(a.elemAsDouble(k), 0.0);
+            al[k] = a.elemAsComplex(k);
             if (al[k].imag() != 0.0) any_imag = true;
             pr[k] = keel::as<keel::f64>(k + 1) / keel::as<keel::f64>(K);
         }
@@ -59,10 +59,8 @@ void parseAlphabet(const Value &a,
         keel::f64 sum = 0.0;
         bool any_imag = false;
         for (keel::usize k = 0; k < K; ++k) {
-            const keel::c64 sym = a_cplx ? a.complexElem(k * R + 0)
-                                       : keel::c64(a.elemAsDouble(k * R + 0), 0.0);
-            const keel::c64 pkc = a_cplx ? a.complexElem(k * R + 1)
-                                       : keel::c64(a.elemAsDouble(k * R + 1), 0.0);
+            const keel::c64 sym = a.elemAsComplex(k * R + 0);
+            const keel::c64 pkc = a.elemAsComplex(k * R + 1);
             const keel::f64 pk = pkc.real();
             if (pkc.imag() != 0.0 || !(pk >= 0.0 && pk <= 1.0))
                 throw Error("randsrc: probabilities must be in [0, 1]",

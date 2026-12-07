@@ -31,23 +31,15 @@ inline keel::String toLower(keel::StringRef sv)
 
 keel::Array<keel::u8> readBitsColMajor(const Value &v, keel::Allocator *alloc)
 {
-    const keel::usize rows = v.dims().rows();
-    const keel::usize cols = v.dims().cols();
-    keel::Array<keel::u8> out(rows * cols, 0u, alloc);
-    for (keel::usize j = 0; j < cols; ++j)
-        for (keel::usize i = 0; i < rows; ++i)
-            out[j * rows + i] = (v.elemAsDouble(j * rows + i) != 0.0) ? 1u : 0u;
+    keel::Array<keel::u8> out(v.dims().rows() * v.dims().cols(), alloc);
+    v.copyAsLogicalBytes(out.as_mut_ref());
     return out;
 }
 
 Value packBitsColMajor(keel::ArrayRef<keel::u8> bits, keel::usize rows, keel::usize cols,
                        keel::Allocator *mr)
 {
-    Value out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
-    const keel::usize n = rows * cols;
-    for (keel::usize i = 0; i < n; ++i) d[i] = keel::as<keel::f64>(bits[i]);
-    return out;
+    return Value::fromBuffer(Dims{rows, cols}, bits, ValueType::DOUBLE, mr);
 }
 
 void parseMethod(keel::StringRef method, keel::String &base, bool &decimal, const char *who)

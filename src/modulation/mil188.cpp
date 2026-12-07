@@ -62,25 +62,13 @@ Value mil188qamdemod(const Value &y, keel::i32 M, keel::Allocator *mr)
     mil188MSetArgcheck(M, "mil188qamdemod");
 
     const keel::usize Ny = y.numel();
-    keel::Array<keel::i32> syms(Ny, mr);
-    if (y.isComplex()) {
-        (void)stem::comm::mil188_qam_demod(
-            keel::ArrayRef<keel::c64>(y.complexData(), Ny), M, syms.as_mut_ref());
-    } else {
-        keel::Array<keel::c64> samples(Ny, mr);
-        for (keel::usize i = 0; i < Ny; ++i) {
-            samples[i] = keel::c64(y.elemAsDouble(i), 0.0);
-        }
-        (void)stem::comm::mil188_qam_demod(samples.as_ref(), M, syms.as_mut_ref());
-    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    auto samples = y.viewComplex(scratch);
+    keel::Array<keel::i32> syms(Ny, scratch.allocator());
+    (void)stem::comm::mil188_qam_demod(samples, M, syms.as_mut_ref());
 
-    Value out = Value::matrix(y.dims().rows(), y.dims().cols(),
-                              ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
-    for (keel::usize i = 0; i < Ny; ++i) {
-        o[i] = keel::as<keel::f64>(syms[i]);
-    }
-    return out;
+    return Value::fromBuffer(Dims{y.dims().rows(), y.dims().cols()},
+                             syms.as_ref(), ValueType::DOUBLE, mr);
 }
 
 } // namespace numkit::comm

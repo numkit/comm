@@ -39,8 +39,7 @@ keel::Array<keel::c64> sampleCN01(::numkit::ops::RngContext &rng, keel::usize N,
 
 // Pull element i of `x` as a complex value (x may be real or complex).
 keel::c64 asComplex(const Value &x, keel::usize i) {
-    if (x.type() == ValueType::COMPLEX) return x.complexData()[i];
-    return keel::c64(x.elemAsDouble(i), 0.0);
+    return x.elemAsComplex(i);
 }
 
 void rayleighchan_argcheck(const Value &x)
