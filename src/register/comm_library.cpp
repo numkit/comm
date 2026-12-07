@@ -138,8 +138,8 @@ namespace numkit {
 
 void CommLibrary::install(PluginContext &engine)
 {
-    auto reg = [&](const char *sub, const char *name, ExternalFunc fn) {
-        engine.registerFunction(keel::format("comm.{}", sub), name, keel::move(fn));
+    auto reg = [&](const char *sub, const char *name, BuiltinFn fn) {
+        engine.registerFunction(keel::format("comm.{}", sub), name, fn);
         // compat.* registration removed — bare-name resolver replaces it
     };
 
