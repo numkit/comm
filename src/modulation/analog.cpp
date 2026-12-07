@@ -14,7 +14,7 @@
 #include <keel/memory.h>
 #include <numkit/comm/modulation/analog.hpp>
 
-#include <numkit/dsp/filter.hpp>
+#include <numkit/dsp.hpp>
 #include <numkit/ops/slice_iter.hpp>
 #include <numkit/signal/filter_design/filter_design.hpp>
 #include <numkit/value/error.hpp>
@@ -64,7 +64,7 @@ Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 ini_p
         yo[i] = yv[i] * keel::cos(twoPiFc * (keel::as<keel::f64>(i) * inv_fs) + ini_phase);
 
     auto [b, a] = numkit::signal::butter(5, fc * 2.0 / fs, "low", mr);
-    Value z = numkit::signal::filtfilt(b, a, yc, mr);
+    Value z = numkit::dsp::filtfilt(b, a, yc, mr);
 
     Value out = Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
     keel::f64 *oo = out.doubleDataMut();
