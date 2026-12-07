@@ -23,14 +23,6 @@ bool isRow(const Value &v)
     return v.dims().rows() == 1 && v.dims().cols() >= 1;
 }
 
-keel::Array<keel::f64> readVec(const Value &v, keel::Allocator *alloc)
-{
-    const keel::usize n = v.numel();
-    keel::Array<keel::f64> out(n, 0.0, alloc);
-    for (keel::usize i = 0; i < n; ++i) out[i] = v.elemAsDouble(i);
-    return out;
-}
-
 } // namespace
 
 keel::Pair<Value, Value>
@@ -47,17 +39,14 @@ dpcmenco(const Value &sig, const Value &codebook,
 
     const keel::usize N = sig.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto sv = readVec(sig, scratch.allocator());
-    const auto cv = readVec(codebook, scratch.allocator());
-    const auto pv = readVec(partition, scratch.allocator());
-    const auto pr = readVec(predictor, scratch.allocator());
     keel::Array<keel::usize> idx(N, 0u, scratch.allocator());
 
     const bool row = isRow(sig);
     Value quanterr_v = (N == 0u)
         ? Value::matrix(row ? 1 : 0u, row ? 0u : 1, ValueType::DOUBLE, mr)
         : Value::matrixUninit(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    (void)stem::comm::dpcm_encode(sv.as_ref(), cv.as_ref(), pv.as_ref(), pr.as_ref(),
+    (void)stem::comm::dpcm_encode(sig.viewDouble(scratch), codebook.viewDouble(scratch),
+                                  partition.viewDouble(scratch), predictor.viewDouble(scratch),
                                   idx.as_mut_ref(),
                                   keel::MutArrayRef<keel::f64>(quanterr_v.doubleDataMut(), N),
                                   scratch.allocator());
@@ -86,13 +75,10 @@ dpcmdeco(const Value &indx, const Value &codebook,
         iv[i] = keel::as<keel::usize>(v);
     }
 
-    const auto cv = readVec(codebook, scratch.allocator());
-    const auto pr = readVec(predictor, scratch.allocator());
-
     const bool row = isRow(indx);
     Value sig_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
     Value quanterr_v = Value::matrix(row ? 1 : N, row ? N : 1, ValueType::DOUBLE, mr);
-    (void)stem::comm::dpcm_decode(iv.as_ref(), cv.as_ref(), pr.as_ref(),
+    (void)stem::comm::dpcm_decode(iv.as_ref(), codebook.viewDouble(scratch), predictor.viewDouble(scratch),
                                   keel::MutArrayRef<keel::f64>(sig_v.doubleDataMut(), N),
                                   keel::MutArrayRef<keel::f64>(quanterr_v.doubleDataMut(), N),
                                   scratch.allocator());

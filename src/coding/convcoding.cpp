@@ -123,11 +123,9 @@ Value convenc(const Value &msg, const Value &trellis, keel::Allocator *mr)
         return col ? Value::matrix(outLen, 1, ValueType::DOUBLE, mr)
                    : Value::matrix(1, outLen, ValueType::DOUBLE, mr);
 
-    keel::Array<keel::u8> in_bits(L, 0u, scratch.allocator());
-    msg.copyAsLogicalBytes(in_bits.as_mut_ref());
     keel::Array<keel::u8> out_bits(outLen, 0u, scratch.allocator());
     (void)stem::comm::convenc(
-        in_bits.as_ref(),
+        msg.viewLogicalBytes(scratch),
         keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
         keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
         tb.n, out_bits.as_mut_ref());
@@ -167,11 +165,9 @@ Value vitdec(const Value &code, const Value &trellis, keel::i64 /*tblen*/,
         return col ? Value::matrix(L, 1, ValueType::DOUBLE, mr)
                    : Value::matrix(1, L, ValueType::DOUBLE, mr);
 
-    keel::Array<keel::u8> in_bits(total, 0u, scratch.allocator());
-    code.copyAsLogicalBytes(in_bits.as_mut_ref());
     keel::Array<keel::u8> out_bits(L, 0u, scratch.allocator());
     (void)stem::comm::vitdec_hard(
-        in_bits.as_ref(),
+        code.viewLogicalBytes(scratch),
         keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
         keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
         tb.n, mode == "term", out_bits.as_mut_ref(), scratch.allocator());

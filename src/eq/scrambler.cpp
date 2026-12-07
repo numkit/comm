@@ -20,12 +20,7 @@ namespace numkit::comm {
 namespace {
 
 keel::Array<keel::u8> readBitVec(const Value &v, keel::Allocator *alloc) {
-    const keel::usize N = v.numel();
-    keel::Array<keel::u8> out(N, alloc);
-    for (keel::usize i = 0; i < N; ++i) {
-        out[i] = (v.elemAsDouble(i) != 0.0) ? keel::as<keel::u8>(1) : keel::as<keel::u8>(0);
-    }
-    return out;
+    return v.toLogicalArray(alloc);
 }
 
 void validatePoly(keel::ArrayRef<keel::u8> poly, const char *name) {

@@ -18,13 +18,6 @@ namespace numkit::comm {
 
 namespace {
 
-keel::Array<keel::c64> readComplex(const Value &v, keel::Allocator *alloc)
-{
-    keel::Array<keel::c64> out(v.numel(), alloc);
-    v.copyAsComplex(out.as_mut_ref());
-    return out;
-}
-
 } // namespace
 
 Value genqammod(const Value &x, const Value &constellation, keel::Allocator *mr)
@@ -45,16 +38,16 @@ Value genqammod(const Value &x, const Value &constellation, keel::Allocator *mr)
         syms[i] = keel::as<keel::i32>(xi);
     }
 
-    const auto C = readComplex(constellation, scratch.allocator());
+    const auto C = constellation.viewComplex(scratch);
     const bool out_complex = constellation.isComplex();
     Value out = Value::matrix(x.dims().rows(), x.dims().cols(),
                               out_complex ? ValueType::COMPLEX : ValueType::DOUBLE, mr);
     if (out_complex) {
-        (void)stem::comm::genqam_mod(syms.as_ref(), C.as_ref(),
+        (void)stem::comm::genqam_mod(syms.as_ref(), C,
                                      keel::MutArrayRef<keel::c64>(out.complexDataMut(), N));
     } else {
         keel::Array<keel::c64> tmp(N, keel::c64(0.0, 0.0), scratch.allocator());
-        (void)stem::comm::genqam_mod(syms.as_ref(), C.as_ref(), tmp.as_mut_ref());
+        (void)stem::comm::genqam_mod(syms.as_ref(), C, tmp.as_mut_ref());
         keel::f64 *o = out.doubleDataMut();
         for (keel::usize i = 0; i < N; ++i) o[i] = tmp[i].real();
     }
@@ -69,11 +62,9 @@ Value genqamdemod(const Value &y, const Value &constellation, keel::Allocator *m
 
     const keel::usize N = y.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto C = readComplex(constellation, scratch.allocator());
-    const auto samples = readComplex(y, scratch.allocator());
 
     keel::Array<keel::i32> idx(N, 0, scratch.allocator());
-    (void)stem::comm::genqam_demod(samples.as_ref(), C.as_ref(), idx.as_mut_ref());
+    (void)stem::comm::genqam_demod(y.viewComplex(scratch), constellation.viewComplex(scratch), idx.as_mut_ref());
 
     return ops::fromBufferDouble(y.dims(), idx.as_ref(), mr);
 }

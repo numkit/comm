@@ -32,9 +32,7 @@ inline keel::String toLower(keel::StringRef sv)
 
 keel::Array<keel::u8> readBitsColMajor(const Value &v, keel::Allocator *alloc)
 {
-    keel::Array<keel::u8> out(v.dims().rows() * v.dims().cols(), alloc);
-    v.copyAsLogicalBytes(out.as_mut_ref());
-    return out;
+    return v.toLogicalArray(alloc);
 }
 
 Value packBitsColMajor(keel::ArrayRef<keel::u8> bits, keel::usize rows, keel::usize cols,

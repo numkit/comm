@@ -41,9 +41,7 @@ keel::Array<keel::f64> readPhases(const Value &v, keel::usize numRings, keel::Al
     const keel::usize n = v.numel();
     if (n == 0) return keel::Array<keel::f64>(alloc);
     if (n == 1 && numRings > 1) return keel::Array<keel::f64>(numRings, v.elemAsDouble(0), alloc);
-    keel::Array<keel::f64> out(n, alloc);
-    v.copyAsDouble(out.as_mut_ref());
-    return out;
+    return v.toDoubleArray(alloc);
 }
 
 keel::Array<keel::i32> readMapping(const Value &v, keel::usize Ntot, keel::Allocator *alloc)
