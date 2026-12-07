@@ -271,7 +271,7 @@ void dbpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize,
             keel::c64 prev = (c == 0) ? p.prevSym : keel::c64{1.0, 0.0};
             for (keel::usize r = 0; r < nRows; ++r) {
                 const keel::usize idx = r + c * nRows;
-                const keel::c64 cur = x.isComplex() ? x.complexData()[idx] : keel::c64{x.elemAsDouble(idx), 0.0};
+                const keel::c64 cur = x.elemAsComplex(idx);
                 // conj(prev) * cur rotated by -phaseRotation
                 const keel::c64 prod{prev.re * cur.re + prev.im * cur.im,
                                      prev.re * cur.im - prev.im * cur.re};
@@ -436,7 +436,7 @@ void qpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize,
             for (keel::usize c = 0; c < nCols; ++c) {
                 for (keel::usize r = 0; r < nRows; ++r) {
                     const keel::usize i = r + c * nRows;
-                    const keel::c64 z = x.isComplex() ? x.complexData()[i] : keel::c64{x.elemAsDouble(i), 0.0};
+                    const keel::c64 z = x.elemAsComplex(i);
                     const keel::i32 sym = decodeSym(z);
                     y.doubleDataMut()[2 * r + c * outRows]     = keel::as<keel::f64>((sym >> 1) & 1);
                     y.doubleDataMut()[2 * r + 1 + c * outRows] = keel::as<keel::f64>(sym & 1);
@@ -446,7 +446,7 @@ void qpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize,
         } else {
             Value y = Value::matrix(nRows, nCols, ValueType::DOUBLE, mr);
             for (keel::usize i = 0; i < x.numel(); ++i) {
-                const keel::c64 z = x.isComplex() ? x.complexData()[i] : keel::c64{x.elemAsDouble(i), 0.0};
+                const keel::c64 z = x.elemAsComplex(i);
                 y.doubleDataMut()[i] = keel::as<keel::f64>(decodeSym(z));
             }
             outs[0] = keel::move(y);
@@ -663,7 +663,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize,
             auto &buf = p.delay[ch];
             for (keel::usize r = 0; r < nRows; ++r) {
                 const keel::usize idx = r + ch * nRows;
-                const keel::c64 xin = x.isComplex() ? x.complexData()[idx] : keel::c64{x.elemAsDouble(idx), 0.0};
+                const keel::c64 xin = x.elemAsComplex(idx);
                 for (keel::usize sub = 0; sub < L; ++sub) {
                     const keel::c64 s = (sub == 0) ? xin : keel::c64{0.0, 0.0};
                     keel::c64 acc{p.taps[0] * s.re, p.taps[0] * s.im};
@@ -692,7 +692,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize,
             keel::usize outR = 0;
             for (keel::usize r = 0; r < nRows; ++r) {
                 const keel::usize idx = r + ch * nRows;
-                const keel::c64 s = x.isComplex() ? x.complexData()[idx] : keel::c64{x.elemAsDouble(idx), 0.0};
+                const keel::c64 s = x.elemAsComplex(idx);
                 keel::c64 acc{p.taps[0] * s.re, p.taps[0] * s.im};
                 for (keel::usize k = 0; k < histLen; ++k) {
                     acc.re += p.taps[k + 1] * buf[k].re;
@@ -1671,9 +1671,7 @@ void symSyncStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargou
     if (nargout >= 2) tErrOut.reserve(N);
 
     for (keel::usize i = 0; i < N; ++i) {
-        const keel::c64 xin = x.isComplex()
-            ? x.complexData()[i]
-            : keel::c64{x.elemAsDouble(i), 0.0};
+        const keel::c64 xin = x.elemAsComplex(i);
 
         // Piecewise parabolic Farrow interpolator (alpha = 0.5)
         const keel::c64 x0 = xin;
