@@ -6,7 +6,7 @@
 namespace numkit::comm {
 
 Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value &powerType,
-           const Value &stateVal, ops::RngContext *rng, keel::Allocator *mr)
+           const Value &stateVal, sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::f64 snrDb = argcheck::expectedReal(snr, 2, "snr", "awgn");
     keel::f64 sigPowDb = 0.0;
@@ -34,8 +34,8 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
     const keel::f64 sigma = keel::sqrt(isComplex ? (noisePow * 0.5) : noisePow);
     const keel::usize n = x.numel();
     Value out = isComplex
-        ? (x.isScalar() ? Value::matrix(1, 1, ValueType::COMPLEX, mr) : ops::createLike(x, ValueType::COMPLEX, mr))
-        : (x.isScalar() ? Value::matrix(1, 1, ValueType::DOUBLE, mr) : ops::createLike(x, ValueType::DOUBLE, mr));
+        ? (x.isScalar() ? Value::matrix(1, 1, ValueType::COMPLEX, mr) : numkit::createLike(x, ValueType::COMPLEX, mr))
+        : (x.isScalar() ? Value::matrix(1, 1, ValueType::DOUBLE, mr) : numkit::createLike(x, ValueType::DOUBLE, mr));
     if (n == 0u) return out;
 
     auto &rngCtx = detail::resolveRng(rng);
@@ -53,7 +53,7 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
 
 Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
           const Value &arg5, const Value &arg6, const Value &arg7,
-          ops::RngContext *rng, keel::Allocator *mr)
+          sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::usize rows = keel::as<keel::usize>(keel::as<keel::i32>(m.toScalar()));
     const keel::usize cols = keel::as<keel::usize>(keel::as<keel::i32>(n.toScalar()));
@@ -91,14 +91,14 @@ Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
     return out;
 }
 
-Value bsc(const Value &data, const Value &p, const Value &, ops::RngContext *rng, keel::Allocator *mr)
+Value bsc(const Value &data, const Value &p, const Value &, sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::f64 pVal = p.toScalar();
     if (pVal < 0.0 || pVal > 1.0)
         throw Error("bsc: p must be in [0, 1]", 0, 0, "bsc", "", "numkit:bsc:badp");
     const keel::usize n = data.numel();
     Value out = data.isScalar() ? Value::matrix(1, 1, ValueType::DOUBLE, mr)
-                                : ops::createLike(data, ValueType::DOUBLE, mr);
+                                : numkit::createLike(data, ValueType::DOUBLE, mr);
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> uniforms(n, 0.0, scratch.allocator());
@@ -108,7 +108,7 @@ Value bsc(const Value &data, const Value &p, const Value &, ops::RngContext *rng
     return out;
 }
 
-Value rayleighchan(const Value &x, ops::RngContext *rng, keel::Allocator *mr)
+Value rayleighchan(const Value &x, sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::usize n = x.numel();
     Value y = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::COMPLEX, mr);
@@ -120,7 +120,7 @@ Value rayleighchan(const Value &x, ops::RngContext *rng, keel::Allocator *mr)
     return y;
 }
 
-Value ricianchan(const Value &x, const Value &k, ops::RngContext *rng, keel::Allocator *mr)
+Value ricianchan(const Value &x, const Value &k, sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::f64 kVal = k.toScalar();
     if (kVal < 0.0)

@@ -23,7 +23,7 @@ void scrambleImpl(const Value &x, const Value &poly, const Value &initState,
     keel::Array<keel::u8> y(xBits.size(), 0u, scratch.allocator());
     if (descrambleMode) (void)stem::comm::descramble(xBits.as_ref(), polyVec.as_ref(), state.as_mut_ref(), y.as_mut_ref());
     else (void)stem::comm::scramble(xBits.as_ref(), polyVec.as_ref(), state.as_mut_ref(), y.as_mut_ref());
-    out = ops::fromVectorDouble(y.as_ref(), false, mr);
+    out = numkit::fromVectorDouble(y.as_ref(), false, mr);
 }
 
 } // namespace

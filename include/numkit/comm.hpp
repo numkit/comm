@@ -29,9 +29,9 @@
 
 namespace numkit {
 class PluginContext;
-namespace ops {
+namespace sys {
 class RngContext;
-} // namespace ops
+} // namespace sys
 } // namespace numkit
 
 namespace numkit::comm {
@@ -383,7 +383,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng        Random stream context (`nullptr` resolves to standalone default).
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
 /// @return           Noisy signal array.
-[[nodiscard]] NUMKIT_COMM_API Value awgn(const Value &x, const Value &snr, const Value &sigPower = Value(), const Value &powerType = Value(), const Value &state = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value awgn(const Value &x, const Value &snr, const Value &sigPower = Value(), const Value &powerType = Value(), const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Generate white Gaussian noise matrix (`wgn(m, n, p[, imp[, state[, powertype[, outputtype]]]])`).
 /// @param m     Row count.
@@ -396,7 +396,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng   Random stream context (`nullptr` resolves to standalone default).
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
 /// @return      Real or complex Gaussian noise matrix.
-[[nodiscard]] NUMKIT_COMM_API Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4 = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4 = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Pass binary data through a binary symmetric channel (`bsc(data, p[, state])`).
 /// @param data   Binary input array (`0`/`1`).
@@ -405,7 +405,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng    Random stream context (`nullptr` resolves to standalone default).
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Binary output array.
-[[nodiscard]] NUMKIT_COMM_API Value bsc(const Value &data, const Value &p, const Value &state = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value bsc(const Value &data, const Value &p, const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Standard Gaussian Q-function (`qfunc(x)`).
 /// @param x   Real numeric array or scalar.
@@ -484,7 +484,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng  Random stream context (`nullptr` resolves to standalone default).
 /// @param mr   Memory resource for output allocation (`nullptr` for process default).
 /// @return     Complex faded signal.
-[[nodiscard]] NUMKIT_COMM_API Value rayleighchan(const Value &x, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value rayleighchan(const Value &x, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Flat Rician fading multiplication (`ricianchan(x, K)`).
 /// @param x    Input signal array.
@@ -492,7 +492,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng  Random stream context (`nullptr` resolves to standalone default).
 /// @param mr   Memory resource for output allocation (`nullptr` for process default).
 /// @return     Complex faded signal.
-[[nodiscard]] NUMKIT_COMM_API Value ricianchan(const Value &x, const Value &k, ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value ricianchan(const Value &x, const Value &k, sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 // ── Pulse Shaping, Companding, Scrambling & Error Metrics ────────────────────
 
@@ -617,7 +617,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng       Random stream context (`nullptr` resolves to standalone default).
 /// @param mr        Memory resource for output allocation (`nullptr` for process default).
 /// @return          Matrix of sampled alphabet entries.
-[[nodiscard]] NUMKIT_COMM_API Value randsrc(const Value &m = Value(), const Value &n = Value(), const Value &alphabet = Value(), const Value &state = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value randsrc(const Value &m = Value(), const Value &n = Value(), const Value &alphabet = Value(), const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Generate binary error patterns (`randerr(m[, n[, errors[, state]]])`).
 /// @param m       Row count.
@@ -627,7 +627,7 @@ template <keel::usize N> requires (N == 2u)
 /// @param rng     Random stream context (`nullptr` resolves to standalone default).
 /// @param mr      Memory resource for output allocation (`nullptr` for process default).
 /// @return        Binary `m x n` matrix of 0/1 errors.
-[[nodiscard]] NUMKIT_COMM_API Value randerr(const Value &m, const Value &n = Value(), const Value &errors = Value(), const Value &state = Value(), ops::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_COMM_API Value randerr(const Value &m, const Value &n = Value(), const Value &errors = Value(), const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
 /// @brief Build a binary Huffman dictionary (`[dict, avglen] = huffmandict(symbols, p[, ...])`).
 /// @param symbols  Distinct source symbols vector/cell.

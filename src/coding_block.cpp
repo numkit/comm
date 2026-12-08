@@ -315,7 +315,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
         msgOut = Value::fromBuffer(Dims{numWords, kU}, msgWords.as_ref(), ValueType::DOUBLE, mr);
     }
     if (!outs.empty()) outs[0] = keel::move(msgOut);
-    if (outs.size() >= 2u) outs[1] = ops::fromVectorDouble(errCnt.as_ref(), false, mr);
+    if (outs.size() >= 2u) outs[1] = numkit::fromVectorDouble(errCnt.as_ref(), false, mr);
 }
 
 } // namespace numkit::comm

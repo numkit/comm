@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 #include <numkit/comm.hpp>
-#include <numkit/ops/rng_context.hpp>
+#include <numkit/sys/rng_context.hpp>
 #include <numkit/value/value.hpp>
 
 namespace {
@@ -45,9 +45,9 @@ TEST(CommCppApiTest, ModulationRoundTrips)
 
 TEST(CommCppApiTest, ChannelAndRngContext)
 {
-    numkit::ops::RngContext rngA;
+    numkit::sys::RngContext rngA;
     rngA.seed(42u);
-    numkit::ops::RngContext rngB;
+    numkit::sys::RngContext rngB;
     rngB.seed(42u);
 
     const keel::f64 xVals[] = {1.0, -1.0, 1.0, -1.0};

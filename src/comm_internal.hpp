@@ -14,9 +14,9 @@
 #include <keel/vmath.h>
 #include <stem/comm.h>
 
-#include <numkit/ops/rng_context.hpp>
-#include <numkit/ops/slice_iter.hpp>
-#include <numkit/ops/value_factory.hpp>
+#include <numkit/sys/rng_context.hpp>
+#include <numkit/value/slice_iter.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/arg_parser.hpp>
@@ -38,9 +38,9 @@ namespace numkit::comm::detail {
     return mr ? mr : keel::default_allocator();
 }
 
-[[nodiscard]] inline ops::RngContext &resolveRng(ops::RngContext *rng) noexcept
+[[nodiscard]] inline sys::RngContext &resolveRng(sys::RngContext *rng) noexcept
 {
-    static thread_local ops::RngContext kDefaultRng;
+    static thread_local sys::RngContext kDefaultRng;
     return rng ? *rng : kDefaultRng;
 }
 
@@ -100,7 +100,7 @@ template <typename Fn>
 {
     const auto &d = x.dims();
     const keel::usize sliceLen = (d.rows() == 1u && d.cols() >= 1u) ? d.cols() : d.rows();
-    return ops::transformVecOrCols(
+    return numkit::transformVecOrCols(
         x, sliceLen, mr,
         [&](keel::usize, keel::ArrayRef<keel::f64> in, keel::MutArrayRef<keel::f64> out,
             keel::Allocator *alloc) { fn(in, out, alloc); });

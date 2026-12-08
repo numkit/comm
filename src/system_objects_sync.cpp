@@ -79,7 +79,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
             if (outLen > 0u) keel::copy_n(outBits.data(), outLen, y.logicalDataMut());
             outs[0] = keel::move(y);
         } else {
-            outs[0] = ops::fromVectorDouble(outBits.as_ref(), false, mr);
+            outs[0] = numkit::fromVectorDouble(outBits.as_ref(), false, mr);
         }
         return;
     }
@@ -96,7 +96,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
         if (msgLen > 0u) keel::copy_n(msgBits.data(), msgLen, y.logicalDataMut());
         outs[0] = keel::move(y);
     } else {
-        outs[0] = ops::fromVectorDouble(msgBits.as_ref(), false, mr);
+        outs[0] = numkit::fromVectorDouble(msgBits.as_ref(), false, mr);
     }
     if (nargout >= 2u && outs.size() >= 2u) outs[1] = Value::logicalScalar(errFlag, mr);
 }
@@ -278,9 +278,9 @@ BuiltinClass makeConstellationDiagramClass()
         if (name.equals_ignore_ascii_case("Name")) { out = Value::fromString(p.name, mr); return true; }
         if (name.equals_ignore_ascii_case("Title")) { out = Value::fromString(p.title, mr); return true; }
         if (name.equals_ignore_ascii_case("ShowGrid")) { out = Value::logicalScalar(p.showGrid, mr); return true; }
-        if (name.equals_ignore_ascii_case("Position")) { out = ops::fromVectorDouble(p.position.as_ref(), true, mr); return true; }
-        if (name.equals_ignore_ascii_case("XLimits")) { out = ops::fromVectorDouble(p.xLimits.as_ref(), true, mr); return true; }
-        if (name.equals_ignore_ascii_case("YLimits")) { out = ops::fromVectorDouble(p.yLimits.as_ref(), true, mr); return true; }
+        if (name.equals_ignore_ascii_case("Position")) { out = numkit::fromVectorDouble(p.position.as_ref(), true, mr); return true; }
+        if (name.equals_ignore_ascii_case("XLimits")) { out = numkit::fromVectorDouble(p.xLimits.as_ref(), true, mr); return true; }
+        if (name.equals_ignore_ascii_case("YLimits")) { out = numkit::fromVectorDouble(p.yLimits.as_ref(), true, mr); return true; }
         return false;
     };
     cls.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &) -> bool {
@@ -351,7 +351,7 @@ void symSyncStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargou
         if (ns > 0u) keel::vmath::real(syms.as_ref(), keel::MutArrayRef<keel::f64>(y.doubleDataMut(), ns));
         outs[0] = keel::move(y);
     }
-    if (wantErr) outs[1] = ops::fromVectorDouble(tErr.as_ref(), false, mr);
+    if (wantErr) outs[1] = numkit::fromVectorDouble(tErr.as_ref(), false, mr);
 }
 
 BuiltinClass makeSymbolSyncClass()

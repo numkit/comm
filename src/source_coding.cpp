@@ -73,7 +73,7 @@ void huffmandict(const Value &symbols, const Value &probs, const Value &, const 
         if (c == 0u) return Value::scalar(sv[r], mr);
         const keel::usize beg = keel::as<keel::usize>(hd.offsets[r]);
         const keel::usize len = keel::as<keel::usize>(hd.offsets[r + 1u]) - beg;
-        return ops::fromVectorDouble(hd.bits.as_ref().slice(beg, len), true, mr);
+        return numkit::fromVectorDouble(hd.bits.as_ref().slice(beg, len), true, mr);
     });
     if (!outs.empty()) outs[0] = keel::move(dict);
     if (outs.size() >= 2u) outs[1] = Value::scalar(hd.avg_len, mr);
@@ -92,7 +92,7 @@ Value huffmanenco(const Value &sig, const Value &dict, keel::Allocator *mr)
     }
     auto encRes = stem::comm::huffman_encode(symIdx.as_ref(), fd.offsets.as_ref(), fd.bits.as_ref(), scratch.allocator());
     if (!encRes.is_ok()) throw Error("huffmanenco: failed to encode symbols", 0, 0, "huffmanenco", "", "numkit:huffmanenco:Encode");
-    return ops::fromVectorDouble(encRes->as_ref(), isRowVec(sig), mr);
+    return numkit::fromVectorDouble(encRes->as_ref(), isRowVec(sig), mr);
 }
 
 Value huffmandeco(const Value &comp, const Value &dict, keel::Allocator *mr)
@@ -129,7 +129,7 @@ Value arithenco(const Value &seq, const Value &counts, keel::Allocator *mr)
         throw Error("arithenco: symbol out of range [1, length(counts)]", 0, 0, "arithenco", "", "numkit:arithenco:Sym");
     auto bitsRes = stem::comm::arith_encode(svec.as_ref(), cnt.as_ref(), scratch.allocator());
     if (!bitsRes.is_ok()) throw Error("arithenco: failed to encode sequence", 0, 0, "arithenco", "", "numkit:arithenco:Encode");
-    return ops::fromVectorDouble(bitsRes->as_ref(), isRowVec(seq), mr);
+    return numkit::fromVectorDouble(bitsRes->as_ref(), isRowVec(seq), mr);
 }
 
 Value arithdeco(const Value &code, const Value &counts, const Value &len, keel::Allocator *mr)
@@ -171,7 +171,7 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
 
     if (outs.size() <= 1u && codebook.isEmpty()) {
         (void)stem::comm::quantiz_index(sig.viewDouble(scratch), partition.viewDouble(scratch), idx.as_mut_ref());
-        if (!outs.empty()) outs[0] = ops::fromVectorDouble(idx.as_ref(), row, mr);
+        if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
         return;
     }
     if (codebook.isEmpty())
@@ -185,7 +185,7 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
         sig.viewDouble(scratch), partition.viewDouble(scratch), codebook.viewDouble(scratch),
         idx.as_mut_ref(), {quantv.doubleDataMut(), n});
     const keel::f64 distor = distRes.is_ok() ? *distRes : keel::Limits<keel::f64>::quiet_nan();
-    if (!outs.empty()) outs[0] = ops::fromVectorDouble(idx.as_ref(), row, mr);
+    if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
     if (outs.size() >= 2u) outs[1] = keel::move(quantv);
     if (outs.size() >= 3u) outs[2] = Value::scalar(distor, mr);
 }
@@ -236,7 +236,7 @@ void dpcmenco(const Value &sig, const Value &codebook, const Value &partition, c
     (void)stem::comm::dpcm_encode(sig.viewDouble(scratch), codebook.viewDouble(scratch),
                                   partition.viewDouble(scratch), predictor.viewDouble(scratch),
                                   idx.as_mut_ref(), {qerr.doubleDataMut(), n}, scratch.allocator());
-    if (!outs.empty()) outs[0] = ops::fromVectorDouble(idx.as_ref(), row, mr);
+    if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
     if (outs.size() >= 2u) outs[1] = keel::move(qerr);
 }
 

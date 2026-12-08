@@ -108,7 +108,7 @@ Value convenc(const Value &msg, const Value &trellis, const Value &puncPat, cons
                               keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
                               keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
                               tb.n, outBits.as_mut_ref());
-    return ops::fromVectorDouble(outBits.as_ref(), !col, mr);
+    return numkit::fromVectorDouble(outBits.as_ref(), !col, mr);
 }
 
 Value vitdec(const Value &code, const Value &trellis, const Value &, const Value &opMode,
@@ -140,7 +140,7 @@ Value vitdec(const Value &code, const Value &trellis, const Value &, const Value
                                   keel::MatRef<keel::u32>(tb.nextStates.as_ref(), tb.numStates, 2u),
                                   keel::MatRef<keel::u32>(tb.outputs.as_ref(), tb.numStates, 2u),
                                   tb.n, mode == "term", outBits.as_mut_ref(), scratch.allocator());
-    return ops::fromVectorDouble(outBits.as_ref(), !col, mr);
+    return numkit::fromVectorDouble(outBits.as_ref(), !col, mr);
 }
 
 Value istrellis(const Value &trellis, keel::Allocator *mr)

@@ -122,7 +122,7 @@ BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
         auto &p = *static_cast<RaisedCosinePayload *>(self.objectStateMut()->native.get());
         p.ensureTaps(mr);
         Value s = Value::structure(mr);
-        s.setFieldAll("Numerator", ops::fromVectorDouble(p.taps.as_ref(), true, mr));
+        s.setFieldAll("Numerator", numkit::fromVectorDouble(p.taps.as_ref(), true, mr));
         outs[0] = keel::move(s);
     });
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {

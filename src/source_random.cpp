@@ -21,7 +21,7 @@ bool parseStateOpt(const Value &stateVal, const char *fn, keel::u32 &stateOut)
 } // namespace
 
 Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, const Value &stateVal,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::usize m = !mVal.isEmpty() ? argcheck::arrayDim(mVal, "randsrc") : 1u;
     const keel::usize n = !nVal.isEmpty() ? argcheck::arrayDim(nVal, "randsrc") : m;
@@ -60,7 +60,7 @@ Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, co
     const keel::usize total = m * n;
     keel::Array<keel::f64> uniforms(total, 0.0, scratch.allocator());
     if (total > 0u) {
-        if (haveState) ops::RngContext::fillRes53Seeded(state, uniforms.as_mut_ref());
+        if (haveState) sys::RngContext::fillRes53Seeded(state, uniforms.as_mut_ref());
         else detail::resolveRng(rng).fillRes53(uniforms.as_mut_ref());
     }
 
@@ -75,7 +75,7 @@ Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, co
 }
 
 Value randerr(const Value &mVal, const Value &nVal, const Value &errSpecVal, const Value &stateVal,
-              ops::RngContext *rng, keel::Allocator *mr)
+              sys::RngContext *rng, keel::Allocator *mr)
 {
     const keel::usize m = argcheck::arrayDim(mVal, "randerr");
     const keel::usize n = !nVal.isEmpty() ? argcheck::arrayDim(nVal, "randerr") : m;
@@ -114,7 +114,7 @@ Value randerr(const Value &mVal, const Value &nVal, const Value &errSpecVal, con
     Value out = Value::matrix(m, n, ValueType::DOUBLE, mr);
     if (m == 0u) return out;
     keel::Array<keel::f64> uniforms(m * (n + 1u), 0.0, scratch.allocator());
-    if (haveState) ops::RngContext::fillRes53Seeded(state, uniforms.as_mut_ref());
+    if (haveState) sys::RngContext::fillRes53Seeded(state, uniforms.as_mut_ref());
     else detail::resolveRng(rng).fillRes53(uniforms.as_mut_ref());
 
     (void)stem::comm::fill_randerr_from_uniforms(

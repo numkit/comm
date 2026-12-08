@@ -2,7 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
-#include <numkit/ops/helpers.hpp>
+#include <numkit/sys/tensor_dispatch.hpp>
 #include <stem/specfun.h>
 
 namespace numkit::comm {

@@ -279,7 +279,7 @@ Value genqamdemod(const Value &y, const Value &constellation, keel::ArrayRef<Val
     keel::Array<keel::i32> idx(n, 0, scratch.allocator());
     if (n > 0u) (void)stem::comm::genqam_demod(y.viewComplex(scratch), c.viewComplex(scratch), idx.as_mut_ref());
 
-    Value syms = ops::fromBufferDouble(y.dims(), idx.as_ref(), mr);
+    Value syms = numkit::fromBufferDouble(y.dims(), idx.as_ref(), mr);
     return bitOutput ? unpackBits2D(syms, bitsPerSymbolPow2(c.numel(), "genqamdemod"), "genqamdemod", mr) : syms;
 }
 
@@ -345,7 +345,7 @@ Value apskdemod(const Value &y, const Value &m, const Value &radii, keel::ArrayR
                                syms.as_mut_ref(), scratch.allocator()),
         "apskdemod", "numkit:apskdemod:InvalidConstellation", "apskdemod: invalid APSK constellation parameters");
 
-    Value symsVal = ops::fromBufferDouble(y.dims(), syms.as_ref(), mr);
+    Value symsVal = numkit::fromBufferDouble(y.dims(), syms.as_ref(), mr);
     return bitMode ? unpackBits2D(symsVal, bitsPerSymbolPow2(nTot, "apskdemod"), "apskdemod", mr) : symsVal;
 }
 
