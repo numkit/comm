@@ -2,7 +2,7 @@
 //
 // Regression guard for randsrc() — random matrix from finite alphabet.
 // Bit-equal with MATLAB R2025b when an explicit seed is supplied
-// (uses the MatlabMT19937 RNG = MATLAB's mt19937ar).
+// (uses the keel::random::Mt19937 RNG = MATLAB's mt19937ar).
 
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
