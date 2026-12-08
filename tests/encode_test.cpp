@@ -3,7 +3,7 @@
 // Regression guard for encode (Error Correction Codes block encoder).
 // Reference codewords from the MATLAB R2025b probe.
 
-#include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -66,13 +66,13 @@ TEST_F(EncodeTest, AddedPadding)
 TEST_F(EncodeTest, PublicApi)
 {
     eval("msg = [1 0 1 1];");
-    comm::EncodeResult r = comm::encode(*engine.getVariable("msg"), 7, 4,
-                                        "hamming/binary", Value::Empty,
-                                        engine.allocator());
-    EXPECT_EQ(r.added, 0);
-    ASSERT_EQ(r.code.numel(), 7u);
+    auto [code, added] = comm::encode<2>(*engine.getVariable("msg"), Value::scalar(7.0), Value::scalar(4.0),
+                                         Value::fromString("hamming/binary"), Value::Empty,
+                                         engine.allocator());
+    EXPECT_DOUBLE_EQ(added.toScalar(), 0.0);
+    ASSERT_EQ(code.numel(), 7u);
     // codeword [1 0 0 1 0 1 1]
-    EXPECT_DOUBLE_EQ(r.code.elemAsDouble(0), 1.0);
-    EXPECT_DOUBLE_EQ(r.code.elemAsDouble(2), 0.0);
-    EXPECT_DOUBLE_EQ(r.code.elemAsDouble(6), 1.0);
+    EXPECT_DOUBLE_EQ(code.elemAsDouble(0), 1.0);
+    EXPECT_DOUBLE_EQ(code.elemAsDouble(2), 0.0);
+    EXPECT_DOUBLE_EQ(code.elemAsDouble(6), 1.0);
 }

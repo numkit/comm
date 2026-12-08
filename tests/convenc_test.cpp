@@ -8,7 +8,7 @@
 // and via the direct probe).
 
 #include <keel/core.h>
-#include <numkit/comm/coding/convcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -70,7 +70,7 @@ TEST_F(ConvencTest, PublicApi)
 {
     eval("t = poly2trellis(3, [6 7]); m = [1 0 0 1 0 1 1 0];");
     Value code = comm::convenc(*engine.getVariable("m"),
-                               *engine.getVariable("t"), engine.allocator());
+                               *engine.getVariable("t"), Value(), Value(), engine.allocator());
     ASSERT_EQ(code.numel(), 16u);
     double s = 0.0;
     for (keel::usize i = 0; i < code.numel(); ++i) s += code.doubleData()[i];

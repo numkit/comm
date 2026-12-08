@@ -3,7 +3,7 @@
 // Regression guard for cyclpoly (Error Correction Codes). Reference
 // generator polynomials from the MATLAB R2025b probe.
 
-#include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -59,7 +59,7 @@ TEST_F(CyclpolyTest, DividesXnMinus1)
 // Direct C++ API.
 TEST_F(CyclpolyTest, PublicApi)
 {
-    Value p = comm::cyclpoly(7, 4, "", engine.allocator());
+    Value p = comm::cyclpoly(Value::scalar(7.0), Value::scalar(4.0), Value(), engine.allocator());
     ASSERT_EQ(p.dims().rows(), 1u);
     ASSERT_EQ(p.dims().cols(), 4u);
     EXPECT_DOUBLE_EQ(p.doubleData()[0], 1.0);

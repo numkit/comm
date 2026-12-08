@@ -3,7 +3,7 @@
 // Regression guard for istrellis (Error Correction Codes). Validates that a
 // poly2trellis output is recognised and non-trellis values are rejected.
 
-#include <numkit/comm/coding/convcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 

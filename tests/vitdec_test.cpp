@@ -5,7 +5,7 @@
 // vitdec for the same reason as convenc (MATLAB -batch shutdown crash on
 // Communications Toolbox scripts) — so this gtest is the primary guard.
 
-#include <numkit/comm/coding/convcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -59,7 +59,9 @@ TEST_F(VitdecTest, PublicApi)
 {
     eval("t = poly2trellis(3, [6 7]); msg = [1 0 1 1]; code = convenc(msg, t);");
     Value dec = comm::vitdec(*engine.getVariable("code"),
-                             *engine.getVariable("t"), 8, "trunc", "hard",
+                             *engine.getVariable("t"), Value::scalar(8.0),
+                             Value::fromString("trunc"), Value::fromString("hard"),
+                             Value(), Value(), Value(), Value(), Value(), Value(),
                              engine.allocator());
     ASSERT_EQ(dec.numel(), 4u);
     EXPECT_DOUBLE_EQ(dec.doubleData()[0], 1.0);

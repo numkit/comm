@@ -3,7 +3,7 @@
 // Regression guard for cyclgen (Error Correction Codes). Reference
 // matrices from the MATLAB R2025b probe (cyclgen(7,[1 0 1 1])).
 
-#include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -60,12 +60,12 @@ TEST_F(CyclgenTest, Errors)
 TEST_F(CyclgenTest, PublicApi)
 {
     eval("p = [1 0 1 1];");
-    comm::CyclgenResult r = comm::cyclgen(7, *engine.getVariable("p"),
-                                          "system", engine.allocator());
-    EXPECT_EQ(r.k, 4);
-    ASSERT_EQ(r.h.dims().rows(), 3u);
-    ASSERT_EQ(r.h.dims().cols(), 7u);
-    ASSERT_EQ(r.g.dims().rows(), 4u);
+    auto [h, g, k] = comm::cyclgen<3>(Value::scalar(7.0), *engine.getVariable("p"),
+                                      Value::fromString("system"), engine.allocator());
+    EXPECT_DOUBLE_EQ(k.toScalar(), 4.0);
+    ASSERT_EQ(h.dims().rows(), 3u);
+    ASSERT_EQ(h.dims().cols(), 7u);
+    ASSERT_EQ(g.dims().rows(), 4u);
     // h(1,1) = 1 (identity block start)
-    EXPECT_DOUBLE_EQ(r.h.doubleData()[0], 1.0);
+    EXPECT_DOUBLE_EQ(h.doubleData()[0], 1.0);
 }

@@ -3,7 +3,7 @@
 // Regression guard for decode (Error Correction Codes syndrome decoder).
 // Reference values from the MATLAB R2025b probe.
 
-#include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -66,13 +66,13 @@ TEST_F(DecodeTest, CyclicRoundTrip)
 TEST_F(DecodeTest, PublicApi)
 {
     eval("cw = encode([1 0 1 1], 7, 4, 'hamming/binary'); cw(5) = 1 - cw(5);");
-    comm::DecodeResult r = comm::decode(*engine.getVariable("cw"), 7, 4,
-                                        "hamming/binary", Value::Empty,
-                                        engine.allocator());
-    ASSERT_EQ(r.msg.numel(), 4u);
-    EXPECT_DOUBLE_EQ(r.msg.elemAsDouble(0), 1.0);
-    EXPECT_DOUBLE_EQ(r.msg.elemAsDouble(1), 0.0);
-    EXPECT_DOUBLE_EQ(r.msg.elemAsDouble(2), 1.0);
-    EXPECT_DOUBLE_EQ(r.msg.elemAsDouble(3), 1.0);
-    EXPECT_DOUBLE_EQ(r.err.elemAsDouble(0), 1.0);  // one error corrected
+    auto [msg, err] = comm::decode<2>(*engine.getVariable("cw"), Value::scalar(7.0), Value::scalar(4.0),
+                                      Value::fromString("hamming/binary"), Value::Empty, Value(),
+                                      engine.allocator());
+    ASSERT_EQ(msg.numel(), 4u);
+    EXPECT_DOUBLE_EQ(msg.elemAsDouble(0), 1.0);
+    EXPECT_DOUBLE_EQ(msg.elemAsDouble(1), 0.0);
+    EXPECT_DOUBLE_EQ(msg.elemAsDouble(2), 1.0);
+    EXPECT_DOUBLE_EQ(msg.elemAsDouble(3), 1.0);
+    EXPECT_DOUBLE_EQ(err.elemAsDouble(0), 1.0);  // one error corrected
 }

@@ -5,7 +5,7 @@
  * Supports both:
  *   1. Pre-resolved O(1) dispatch (`numkit_comm_resolve` + `numkit_comm_invoke`)
  *      with zero string hashing on the hot path.
- *   2. Dynamic name/method dispatch (`numkit_comm_call`) for MATLAB overloads,
+ *   2. Dynamic name/method dispatch (`numkit_comm_call`) for reference overloads,
  *      Name-Value pairs, and toolbox object methods.
  */
 #ifndef NUMKIT_COMM_C_API_H
@@ -17,19 +17,21 @@
 extern "C" {
 #endif
 
-#if defined(_WIN32) || defined(__CYGWIN__)
-#  if defined(NUMKIT_PLUGIN_BUILD)
-#    define NUMKIT_COMM_API __declspec(dllexport)
-#  elif defined(NUMKIT_COMM_STATIC)
-#    define NUMKIT_COMM_API
+#ifndef NUMKIT_COMM_API
+#  if defined(_WIN32) || defined(__CYGWIN__)
+#    if defined(NUMKIT_PLUGIN_BUILD)
+#      define NUMKIT_COMM_API __declspec(dllexport)
+#    elif defined(NUMKIT_COMM_STATIC)
+#      define NUMKIT_COMM_API
+#    else
+#      define NUMKIT_COMM_API __declspec(dllimport)
+#    endif
 #  else
-#    define NUMKIT_COMM_API __declspec(dllimport)
-#  endif
-#else
-#  if defined(__GNUC__) && __GNUC__ >= 4
-#    define NUMKIT_COMM_API __attribute__((visibility("default")))
-#  else
-#    define NUMKIT_COMM_API
+#    if defined(__GNUC__) && __GNUC__ >= 4
+#      define NUMKIT_COMM_API __attribute__((visibility("default")))
+#    else
+#      define NUMKIT_COMM_API
+#    endif
 #  endif
 #endif
 
@@ -42,7 +44,7 @@ NUMKIT_COMM_API numkit_comm_ctx *numkit_comm_ctx_create(numkit_error *err);
 /* Destroy `comm` toolbox context and release its resources. */
 NUMKIT_COMM_API void numkit_comm_ctx_destroy(numkit_comm_ctx *ctx);
 
-/* Seed the `comm` context's random number stream (MATLAB `rng(seed)` semantics). */
+/* Seed the `comm` context's random number stream (session `rng(seed)` semantics). */
 NUMKIT_COMM_API void numkit_comm_seed_rng(numkit_comm_ctx *ctx, uint64_t seed);
 
 /* Return 1 if function `name` is registered in `comm`, 0 otherwise. */
@@ -77,7 +79,7 @@ NUMKIT_COMM_API int numkit_comm_call(numkit_comm_ctx *ctx,
                                      numkit_val **outs,
                                      numkit_error *err);
 
-/* Format a value or `comm` class object (e.g. `sym`, `tf`, `ss`) to UTF-8 text. */
+/* Format a value or `comm` class object (e.g. `comm.BarkerCode`, `comm.AWGNChannel`) to UTF-8 text. */
 NUMKIT_COMM_API size_t numkit_comm_format(const numkit_comm_ctx *ctx,
                                           const numkit_val *v,
                                           char *buf,

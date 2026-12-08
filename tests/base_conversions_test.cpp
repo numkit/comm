@@ -3,7 +3,7 @@
 // Regression guard for the Communications Toolbox base-conversion
 // utilities: bit2int / int2bit / bi2de / de2bi / vec2mat.
 
-#include <numkit/comm/source/base_conversions.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -203,15 +203,15 @@ TEST_F(BaseConversionsTest, PublicApiBit2intInt2bit)
 {
     Value b = cvar(engine, "[1 0 1 0 1 1 0 0]'", "b");
     // defaults: msbfirst = true, mr = nullptr (process default)
-    Value r = comm::bit2int(b, 4);
+    Value r = comm::bit2int(b, Value::scalar(4.0));
     ASSERT_EQ(r.numel(), 2u);
     EXPECT_DOUBLE_EQ(r.doubleData()[0], 10.0); // 1010
     EXPECT_DOUBLE_EQ(r.doubleData()[1], 12.0); // 1100
     // explicit LSB-first + explicit mr
-    Value rl = comm::bit2int(b, 4, false, engine.allocator());
+    Value rl = comm::bit2int(b, Value::scalar(4.0), Value::logicalScalar(false), Value(), Value(), engine.allocator());
     EXPECT_DOUBLE_EQ(rl.doubleData()[0], 5.0);
     // int2bit inverse -> 4x2 bit matrix
-    Value bb = comm::int2bit(cvar(engine, "[10 12]", "d"), 4);
+    Value bb = comm::int2bit(cvar(engine, "[10 12]", "d"), Value::scalar(4.0));
     EXPECT_EQ(bb.dims().rows(), 4u);
     EXPECT_EQ(bb.dims().cols(), 2u);
     EXPECT_DOUBLE_EQ(bb.doubleData()[0], 1.0); // (1,1) = MSB of 10
@@ -224,10 +224,10 @@ TEST_F(BaseConversionsTest, PublicApiBi2deDe2bi)
     Value d = comm::bi2de(m);
     EXPECT_DOUBLE_EQ(d.doubleData()[0], 5.0);
     EXPECT_DOUBLE_EQ(d.doubleData()[1], 12.0);
-    // left-msb via the bool flag
-    Value dl = comm::bi2de(m, 2, true, engine.allocator());
+    // left-msb via flag string
+    Value dl = comm::bi2de(m, Value::scalar(2.0), Value::fromString("left-msb"), engine.allocator());
     EXPECT_DOUBLE_EQ(dl.doubleData()[0], 10.0);
-    // de2bi auto width (n = -1 default) -> 2x4
+    // de2bi auto width -> 2x4
     Value bb = comm::de2bi(cvar(engine, "[5 12]", "v"));
     EXPECT_EQ(bb.dims().cols(), 4u);
     EXPECT_DOUBLE_EQ(bb.doubleData()[0], 1.0); // (1,1) = LSB of 5
@@ -235,14 +235,14 @@ TEST_F(BaseConversionsTest, PublicApiBi2deDe2bi)
 
 TEST_F(BaseConversionsTest, PublicApiVec2mat)
 {
-    auto [mat, pad] = comm::vec2mat(
-        cvar(engine, "[1 2 3 4 5 6 7 8 9 10]", "v"), 4);
+    auto [mat, pad] = comm::vec2mat<2>(
+        cvar(engine, "[1 2 3 4 5 6 7 8 9 10]", "v"), Value::scalar(4.0));
     EXPECT_EQ(mat.dims().rows(), 3u);
     EXPECT_EQ(mat.dims().cols(), 4u);
-    EXPECT_EQ(pad, 2);
+    EXPECT_DOUBLE_EQ(pad.toScalar(), 2.0);
     // custom pad + explicit mr; 5 elems, n=3 -> 2x3, one pad at (2,3)
     auto [mat2, pad2] =
-        comm::vec2mat(cvar(engine, "[1 2 3 4 5]", "v2"), 3, 99.0, engine.allocator());
-    EXPECT_EQ(pad2, 1);
+        comm::vec2mat<2>(cvar(engine, "[1 2 3 4 5]", "v2"), Value::scalar(3.0), Value::scalar(99.0), engine.allocator());
+    EXPECT_DOUBLE_EQ(pad2.toScalar(), 1.0);
     EXPECT_DOUBLE_EQ(mat2.doubleData()[1 + 2 * 2], 99.0); // (2,3) col-major
 }

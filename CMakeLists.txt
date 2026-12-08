@@ -115,28 +115,6 @@ if(NOT TARGET numkit_ops)
     endif()
 endif()
 
-# Dependency: numkit/signal
-if(NOT TARGET numkit_signal_core)
-    if(MSVC AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../signal/build/Release/numkit_signal_core.lib")
-        add_library(numkit_signal_core STATIC IMPORTED)
-        set_target_properties(numkit_signal_core PROPERTIES
-            IMPORTED_LOCATION "${CMAKE_CURRENT_SOURCE_DIR}/../signal/build/Release/numkit_signal_core.lib"
-            INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../signal/include"
-            INTERFACE_LINK_LIBRARIES "numkit_value;numkit_sys;numkit_ops"
-        )
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../signal/CMakeLists.txt")
-        message(STATUS "Using local numkit/signal from ${CMAKE_CURRENT_SOURCE_DIR}/../signal")
-        add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../signal" _deps/numkit_signal)
-    else()
-        FetchContent_Declare(
-            numkit_signal
-            GIT_REPOSITORY https://github.com/numkit/signal.git
-            GIT_TAG main
-        )
-        FetchContent_MakeAvailable(numkit_signal)
-    endif()
-endif()
-
 # Dependency: stem::comm (zero-STL digital communications kernels)
 if(NOT TARGET stem::comm)
     find_package(stem_comm QUIET CONFIG)
@@ -161,56 +139,27 @@ if(NOT TARGET stem::comm)
     FetchContent_MakeAvailable(stem_comm)
 endif()
 
-file(GLOB_RECURSE COMM_COMPUTE_SOURCES
-    "src/channel/*.cpp"
-    "src/coding/*.cpp"
-    "src/eq/*.cpp"
-    "src/modulation/*.cpp"
-    "src/source/*.cpp"
+set(COMM_SOURCES
+    src/base_conversions.cpp
+    src/c_api.cpp
+    src/channel.cpp
+    src/channel_metrics.cpp
+    src/coding_block.cpp
+    src/coding_conv.cpp
+    src/eq.cpp
+    src/modulation_analog.cpp
+    src/modulation_constellation.cpp
+    src/modulation_psk_qam.cpp
+    src/module.cpp
+    src/source_coding.cpp
+    src/source_random.cpp
+    src/system_objects_filter.cpp
+    src/system_objects_mod.cpp
+    src/system_objects_sync.cpp
 )
-
-file(GLOB_RECURSE COMM_PLUGIN_SOURCES
-    "src/register/*.cpp"
-    "src/module.cpp"
-    "src/c_api.cpp"
-)
-
-if(NOT NUMKIT_WITH_SIMD)
-    list(FILTER COMM_COMPUTE_SOURCES EXCLUDE REGEX ".*_highway\\.cpp$")
-else()
-    list(FILTER COMM_COMPUTE_SOURCES EXCLUDE REGEX ".*_portable\\.cpp$")
-endif()
-
-add_library(numkit_comm_core STATIC ${COMM_COMPUTE_SOURCES})
-add_library(numkit::comm_core ALIAS numkit_comm_core)
-set_target_properties(numkit_comm_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
-target_include_directories(numkit_comm_core
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-target_link_libraries(numkit_comm_core
-    PUBLIC numkit_value numkit_sys numkit_ops numkit_signal_core
-    PRIVATE stem::comm
-)
-
-if(NUMKIT_WITH_SIMD)
-    target_compile_definitions(numkit_comm_core PUBLIC NUMKIT_WITH_SIMD=1)
-    target_link_libraries(numkit_comm_core PRIVATE hwy hwy_contrib)
-endif()
-
-if(MSVC)
-    target_compile_options(numkit_comm_core PRIVATE /W4 /MP /bigobj)
-else()
-    target_compile_options(numkit_comm_core PRIVATE -Wall -Wextra -fPIC)
-endif()
 
 # Shared plugin module
-add_library(numkit_comm SHARED ${COMM_PLUGIN_SOURCES})
+add_library(numkit_comm SHARED ${COMM_SOURCES})
 add_library(numkit::comm ALIAS numkit_comm)
 
 target_compile_definitions(numkit_comm PRIVATE NUMKIT_PLUGIN_BUILD=1)
@@ -223,7 +172,17 @@ target_include_directories(numkit_comm
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-target_link_libraries(numkit_comm PUBLIC numkit_comm_core numkit_value numkit_sys numkit_ops numkit_signal_core numkit_value_c)
+target_link_libraries(numkit_comm
+    PUBLIC numkit_value numkit_sys numkit_ops numkit_value_c
+    PRIVATE stem::comm
+)
+if(TARGET stem::specfun)
+    target_link_libraries(numkit_comm PRIVATE stem::specfun)
+endif()
+if(NUMKIT_WITH_SIMD)
+    target_compile_definitions(numkit_comm PUBLIC NUMKIT_WITH_SIMD=1)
+    target_link_libraries(numkit_comm PRIVATE hwy hwy_contrib)
+endif()
 if(APPLE)
     set_target_properties(numkit_comm PROPERTIES
         BUILD_RPATH "@loader_path;@loader_path/..;@loader_path/../../lib;@loader_path/../../../lib"
@@ -309,7 +268,7 @@ if(NUMKIT_BUILD_TESTS AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests
     )
     target_link_libraries(numkit_comm_test PRIVATE
-        numkit_comm_core
+        numkit_comm
         numkit
         GTest::gtest_main
     )

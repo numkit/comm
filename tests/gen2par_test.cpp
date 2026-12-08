@@ -5,7 +5,7 @@
 //   gen2par([P|I_4]) of the Hamming(7,4) generator -> the parity matrix;
 //   gen2par([I_3|P]) -> [P' | I_2]; the map is an involution.
 
-#include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 

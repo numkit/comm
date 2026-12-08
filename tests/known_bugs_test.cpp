@@ -3,7 +3,7 @@
 // One DISABLED_ test per OPEN bug in bugs/comm/*.md. Disabled until fixed;
 // remove `DISABLED_` to turn into a live regression guard. MATLAB R2025b.
 
-#include <numkit/comm/modulation/mil188.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
@@ -117,7 +117,7 @@ TEST_F(CommKnownBug, Mil188CppApiDiagnosticUnified)
     // Direct C++ public-API path (bypasses the reg).
     try {
         const Value x = Value::scalar(0.0, engine.allocator());
-        comm::mil188qammod(x, 128, engine.allocator());
+        (void)comm::mil188qammod(x, Value::scalar(128.0), {}, engine.allocator());
         FAIL() << "C++ path should reject M=128";
     } catch (const numkit::Error &e) {
         EXPECT_EQ(e.identifier(), "numkit:mil188qammod:MNotChoice") << e.what();

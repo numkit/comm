@@ -2,7 +2,7 @@
 //
 // Regression guard for biterr / symerr.
 
-#include <numkit/comm/eq/errors.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -90,33 +90,33 @@ Value bv(Engine &e, const char *expr, const char *name)
 TEST_F(BitErrTest, PublicApiBiterr)
 {
     // auto k (k=3 for max 7), mr defaulted: 7=111 vs 5=101 -> 1 bit / 3
-    auto [n, r] = comm::biterr(bv(engine, "7", "a"), bv(engine, "5", "b"));
+    auto [n, r] = comm::biterr<2>(bv(engine, "7", "a"), bv(engine, "5", "b"));
     EXPECT_DOUBLE_EQ(n.toScalar(), 1.0);
     EXPECT_NEAR(r.toScalar(), 1.0 / 3.0, 1e-12);
     // array, auto k=4 (max 15): 9 bits / 12
-    auto [n2, r2] = comm::biterr(bv(engine, "[15 7 3]", "x"),
-                                 bv(engine, "[0 0 0]", "y"), 0, engine.allocator());
+    auto [n2, r2] = comm::biterr<2>(bv(engine, "[15 7 3]", "x"),
+                                    bv(engine, "[0 0 0]", "y"), Value(), Value(), engine.allocator());
     EXPECT_DOUBLE_EQ(n2.toScalar(), 9.0);
     EXPECT_NEAR(r2.toScalar(), 9.0 / 12.0, 1e-12);
     // explicit k=4: 1 bit / 4 = 0.25
-    auto [n3, r3] = comm::biterr(bv(engine, "7", "a3"), bv(engine, "5", "b3"), 4,
-                                 engine.allocator());
+    auto [n3, r3] = comm::biterr<2>(bv(engine, "7", "a3"), bv(engine, "5", "b3"), Value::scalar(4.0),
+                                    Value(), engine.allocator());
     EXPECT_DOUBLE_EQ(n3.toScalar(), 1.0);
     EXPECT_NEAR(r3.toScalar(), 0.25, 1e-12);
     // numel mismatch throws
     EXPECT_ANY_THROW(
-        comm::biterr(bv(engine, "[1 2 3]", "m1"), bv(engine, "[1 2]", "m2")));
+        (void)comm::biterr<2>(bv(engine, "[1 2 3]", "m1"), bv(engine, "[1 2]", "m2")));
 }
 
 TEST_F(BitErrTest, PublicApiSymerr)
 {
-    auto [n, r] = comm::symerr(bv(engine, "[1 2 3]", "x"), bv(engine, "[4 5 6]", "y"));
+    auto [n, r] = comm::symerr<2>(bv(engine, "[1 2 3]", "x"), bv(engine, "[4 5 6]", "y"));
     EXPECT_DOUBLE_EQ(n.toScalar(), 3.0);
     EXPECT_DOUBLE_EQ(r.toScalar(), 1.0);
-    auto [n2, r2] = comm::symerr(bv(engine, "[0 1 2]", "a"),
-                                 bv(engine, "[0 1 5]", "b"), engine.allocator());
+    auto [n2, r2] = comm::symerr<2>(bv(engine, "[0 1 2]", "a"),
+                                    bv(engine, "[0 1 5]", "b"), Value(), engine.allocator());
     EXPECT_DOUBLE_EQ(n2.toScalar(), 1.0);
     EXPECT_NEAR(r2.toScalar(), 1.0 / 3.0, 1e-12);
     EXPECT_ANY_THROW(
-        comm::symerr(bv(engine, "[1 2 3]", "m1"), bv(engine, "[1 2]", "m2")));
+        (void)comm::symerr<2>(bv(engine, "[1 2 3]", "m1"), bv(engine, "[1 2]", "m2")));
 }

@@ -4,7 +4,7 @@
 // matrices and code dimensions from the MATLAB R2025b probe:
 //   hammgen(3) -> (7,4) Hamming code; hammgen(4) -> (15,11).
 
-#include <numkit/comm/coding/blockcoding.hpp>
+#include <numkit/comm.hpp>
 #include <numkit/core/standard_engine.hpp>
 #include <gtest/gtest.h>
 
@@ -76,12 +76,12 @@ TEST_F(HammgenTest, Errors)
 // Direct C++ API — inspect the HammgenResult struct.
 TEST_F(HammgenTest, PublicApi)
 {
-    comm::HammgenResult r = comm::hammgen(3, Value::Empty, engine.allocator());
-    EXPECT_EQ(r.n, 7);
-    EXPECT_EQ(r.k, 4);
-    ASSERT_EQ(r.h.dims().rows(), 3u);
-    ASSERT_EQ(r.h.dims().cols(), 7u);
-    ASSERT_EQ(r.g.dims().rows(), 4u);
+    auto [h, g, n, k] = comm::hammgen<4>(Value::scalar(3.0), Value::Empty, engine.allocator());
+    EXPECT_DOUBLE_EQ(n.toScalar(), 7.0);
+    EXPECT_DOUBLE_EQ(k.toScalar(), 4.0);
+    ASSERT_EQ(h.dims().rows(), 3u);
+    ASSERT_EQ(h.dims().cols(), 7u);
+    ASSERT_EQ(g.dims().rows(), 4u);
     // H(1,4) 1-based = col-major index 3*3 + 0 = 9 -> 1.0
-    EXPECT_DOUBLE_EQ(r.h.doubleData()[3 * 3 + 0], 1.0);
+    EXPECT_DOUBLE_EQ(h.doubleData()[3 * 3 + 0], 1.0);
 }
