@@ -89,7 +89,8 @@ inline void throwIfErr(keel::Error err, const char *fn, const char *id, const ch
 [[nodiscard]] inline keel::Array<keel::i32> toInt32Scratch(const Value &x, keel::ArenaTemp &scratch)
 {
     const keel::usize n = x.numel();
-    keel::Array<keel::i32> out(n, 0, scratch.allocator());
+    keel::Array<keel::i32> out(scratch.allocator());
+    out.resize_uninit(n);
     if (n > 0u) keel::vmath::convert(x.viewDouble(scratch), out.as_mut_ref());
     return out;
 }
