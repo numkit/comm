@@ -36,7 +36,7 @@ Value rcosdesign(const Value &beta, const Value &span, const Value &sps, const V
         argcheck::expectedReal(span, 2, "span", "rcosdesign"), 2, "span", "rcosdesign");
     const keel::i32 os = argcheck::expectedPositiveInteger(
         argcheck::expectedReal(sps, 3, "sps", "rcosdesign"), 3, "sps", "rcosdesign");
-    const keel::String sh = detail::isText(shape) ? shape.toString()
+    const keel::String sh = shape.isText() ? shape.toString()
         : (!shape.isEmpty() ? throw Error("rcosdesign: shape must be a string", 0, 0, "rcosdesign", "", "numkit:rcosdesign:shape")
                             : keel::String("normal"));
     if (!(bVal >= 0.0 && bVal <= 1.0))
@@ -163,7 +163,7 @@ void symerr(const Value &x, const Value &y, const Value &flg, keel::MutArrayRef<
 {
     keel::String mode("overall");
     if (!flg.isEmpty()) {
-        if (!detail::isText(flg))
+        if (!flg.isText())
             throw Error("symerr: flg must be 'overall', 'column-wise', or 'row-wise'",
                         0, 0, "symerr", "", "numkit:symerr:flg");
         mode = detail::toLowerAscii(flg.toString());
@@ -211,7 +211,7 @@ Value compand(const Value &in, const Value &param, const Value &v, const Value &
     const keel::f64 paramVal = param.toScalar();
     const keel::f64 vVal = v.toScalar();
     const keel::String mStr = !method.isEmpty()
-        ? (detail::isText(method) ? method.toString()
+        ? (method.isText() ? method.toString()
            : throw Error("compand: method must be a string", 0, 0, "compand", "", "numkit:compand:method"))
         : keel::String("mu/compressor");
     if (paramVal <= 0.0) throw Error("compand: param (mu or A) must be positive", 0, 0, "compand", "", "numkit:compand:param");

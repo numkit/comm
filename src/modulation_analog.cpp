@@ -119,7 +119,7 @@ Value ssbmod(const Value &x, const Value &fc, const Value &fs, const Value &iniP
     detail::checkCarrierFreqs(fcV, fsV, "ssbmod", "numkit:ssbmod:Fs", "numkit:ssbmod:Fc", "numkit:ssbmod:Fs2Fc", true);
     bool upper = false;
     if (!sideband.isEmpty()) {
-        if (!detail::isText(sideband))
+        if (!sideband.isText())
             throw Error("ssbmod: method must be a string ('upper')", 0, 0, "ssbmod", "", "numkit:ssbmod:InvStr");
         const keel::String m = detail::toLowerAscii(sideband.toString());
         upper = m.contains("up");
@@ -148,7 +148,7 @@ void mskmod(const Value &x, const Value &nsamp, const Value &arg3, const Value &
         argcheck::expectedReal(nsamp, 2, "nSamp", "mskmod"), 2, "nSamp", "mskmod");
     bool nondiff = false;
     keel::f64 iniPhase = 0.0;
-    if (detail::isText(arg3)) {
+    if (arg3.isText()) {
         const keel::String enc = detail::toLowerAscii(arg3.toString());
         if (enc == "nondiff") nondiff = true;
         else if (enc != "diff")
@@ -206,7 +206,7 @@ void mskdemod(const Value &y, const Value &nsamp, const Value &arg3, const Value
         argcheck::expectedReal(nsamp, 2, "nSamp", "mskdemod"), 2, "nSamp", "mskdemod");
     bool nondiff = false;
     keel::f64 iniPhase = 0.0;
-    if (detail::isText(arg3)) {
+    if (arg3.isText()) {
         const keel::String enc = detail::toLowerAscii(arg3.toString());
         if (enc == "nondiff") nondiff = true;
         else if (enc != "diff")

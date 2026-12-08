@@ -10,20 +10,20 @@ namespace {
 void parsePskArgs(const Value &iniPhase, const Value &symbolOrder,
                   keel::f64 &phaseOut, stem::comm::SymbolOrder &orderOut)
 {
-    phaseOut = (!iniPhase.isEmpty() && !detail::isText(iniPhase)) ? iniPhase.toScalar() : 0.0;
+    phaseOut = (!iniPhase.isEmpty() && !iniPhase.isText()) ? iniPhase.toScalar() : 0.0;
     keel::String ordStr("gray");
-    if (detail::isText(symbolOrder)) ordStr = symbolOrder.toString();
-    else if (detail::isText(iniPhase)) ordStr = iniPhase.toString();
+    if (symbolOrder.isText()) ordStr = symbolOrder.toString();
+    else if (iniPhase.isText()) ordStr = iniPhase.toString();
     orderOut = detail::parseSymbolOrder(ordStr);
 }
 
 void parsePamArgs(const Value &iniPhase, const Value &symbolOrder,
                   keel::f64 &phaseOut, stem::comm::SymbolOrder &orderOut)
 {
-    phaseOut = (!iniPhase.isEmpty() && !detail::isText(iniPhase)) ? iniPhase.toScalar() : 0.0;
+    phaseOut = (!iniPhase.isEmpty() && !iniPhase.isText()) ? iniPhase.toScalar() : 0.0;
     keel::String ordStr("bin");
-    if (detail::isText(symbolOrder)) ordStr = symbolOrder.toString();
-    else if (detail::isText(iniPhase)) ordStr = iniPhase.toString();
+    if (symbolOrder.isText()) ordStr = symbolOrder.toString();
+    else if (iniPhase.isText()) ordStr = iniPhase.toString();
     orderOut = detail::parseSymbolOrder(ordStr);
 }
 
@@ -33,7 +33,7 @@ void parseQamTail(const Value &symbolOrder, keel::ArrayRef<Value> opts,
     orderOut = stem::comm::SymbolOrder::Gray;
     unitPower = false;
     keel::ArrayRef<Value> nvSlice = opts;
-    if (detail::isText(symbolOrder)) {
+    if (symbolOrder.isText()) {
         const keel::String s = symbolOrder.toString();
         if (s.equals_ignore_ascii_case("bin") || s.equals_ignore_ascii_case("gray")) {
             orderOut = detail::parseSymbolOrder(s);
@@ -69,7 +69,7 @@ Value pskmod(const Value &x, const Value &m, const Value &iniPhase, const Value 
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
     parsePskArgs(iniPhase, symbolOrder, ini, ord);
 
-    Value out = detail::allocComplexLike(mr, x);
+    Value out = Value::like(x, ValueType::COMPLEX, mr);
     const keel::usize n = x.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -87,7 +87,7 @@ Value pskdemod(const Value &y, const Value &m, const Value &iniPhase, const Valu
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
     parsePskArgs(iniPhase, symbolOrder, ini, ord);
 
-    Value out = detail::allocDoubleLike(mr, y);
+    Value out = Value::like(y, ValueType::DOUBLE, mr);
     const keel::usize n = y.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -106,7 +106,7 @@ Value dpskmod(const Value &x, const Value &m, const Value &phaseRotation, const 
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
     parsePskArgs(phaseRotation, symbolOrder, rot, ord);
 
-    Value out = detail::allocComplexLike(mr, x);
+    Value out = Value::like(x, ValueType::COMPLEX, mr);
     const keel::usize n = x.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -124,7 +124,7 @@ Value dpskdemod(const Value &y, const Value &m, const Value &phaseRotation, cons
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
     parsePskArgs(phaseRotation, symbolOrder, rot, ord);
 
-    Value out = detail::allocDoubleLike(mr, y);
+    Value out = Value::like(y, ValueType::DOUBLE, mr);
     const keel::usize n = y.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -143,7 +143,7 @@ Value pammod(const Value &x, const Value &m, const Value &iniPhase, const Value 
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
     parsePamArgs(iniPhase, symbolOrder, ini, ord);
 
-    Value out = detail::allocComplexLike(mr, x);
+    Value out = Value::like(x, ValueType::COMPLEX, mr);
     const keel::usize n = x.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -161,7 +161,7 @@ Value pamdemod(const Value &y, const Value &m, const Value &iniPhase, const Valu
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
     parsePamArgs(iniPhase, symbolOrder, ini, ord);
 
-    Value out = detail::allocDoubleLike(mr, y);
+    Value out = Value::like(y, ValueType::DOUBLE, mr);
     const keel::usize n = y.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -181,7 +181,7 @@ Value qammod(const Value &x, const Value &m, const Value &symbolOrder,
     bool unitPower = false;
     parseQamTail(symbolOrder, opts, ord, unitPower);
 
-    Value out = detail::allocComplexLike(mr, x);
+    Value out = Value::like(x, ValueType::COMPLEX, mr);
     const keel::usize n = x.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -199,7 +199,7 @@ Value qamdemod(const Value &y, const Value &m, const Value &symbolOrder,
     bool unitPower = false;
     parseQamTail(symbolOrder, opts, ord, unitPower);
 
-    Value out = detail::allocDoubleLike(mr, y);
+    Value out = Value::like(y, ValueType::DOUBLE, mr);
     const keel::usize n = y.numel();
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -213,7 +213,7 @@ Value modnorm(const Value &constellation, const Value &normType, const Value &ta
               keel::Allocator *mr)
 {
     keel::String tyStr("avpow");
-    if (detail::isText(normType)) tyStr = normType.toString();
+    if (normType.isText()) tyStr = normType.toString();
     const keel::f64 target = targetPower.toScalar();
     if (constellation.numel() == 0u) return Value::scalar(1.0, mr);
     const auto mode = (tyStr == "avpow") ? stem::comm::NormMode::AveragePower

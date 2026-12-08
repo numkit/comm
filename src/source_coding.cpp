@@ -42,14 +42,7 @@ FlatDict readHuffmanDict(const Value &dict, keel::Allocator *alloc)
 
 bool isRowVec(const Value &v) noexcept
 {
-    return v.dims().rows() == 1u && v.dims().cols() >= 1u;
-}
-
-Value packRow(keel::ArrayRef<keel::f64> v, keel::Allocator *mr)
-{
-    Value out = Value::matrix(1, v.size(), ValueType::DOUBLE, mr);
-    if (!v.empty()) keel::copy_n(v.data(), v.size(), out.doubleDataMut());
-    return out;
+    return v.dims().ndim() == 2 && v.dims().rows() == 1u && v.dims().cols() >= 1u;
 }
 
 } // namespace
@@ -221,8 +214,8 @@ void lloyds(const Value &training, const Value &initCodebook, const Value &tol, 
     if (!llRes.is_ok())
         throw Error("lloyds: invalid initial codebook or parameters", 0, 0, "lloyds", "", "numkit:lloyds:InvalidINI_CODEBOOK");
     const auto &res = *llRes;
-    if (!outs.empty()) outs[0] = packRow(res.partition.as_ref(), mr);
-    if (outs.size() >= 2u) outs[1] = packRow(res.codebook.as_ref(), mr);
+    if (!outs.empty()) outs[0] = Value::fromRow(res.partition.as_ref(), mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromRow(res.codebook.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = Value::scalar(res.distortion, mr);
     if (outs.size() >= 4u) outs[3] = Value::scalar(res.rel_distortion, mr);
 }
@@ -296,9 +289,9 @@ void dpcmopt(const Value &training, const Value &ord, const Value &ini,
     }
     if (!optRes.is_ok()) throw Error("lloyds: training set must span a positive range", 0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
     const auto &res = *optRes;
-    if (!outs.empty()) outs[0] = packRow(res.predictor.as_ref(), mr);
-    if (outs.size() >= 2u) outs[1] = packRow(res.codebook.as_ref(), mr);
-    if (outs.size() >= 3u) outs[2] = packRow(res.partition.as_ref(), mr);
+    if (!outs.empty()) outs[0] = Value::fromRow(res.predictor.as_ref(), mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromRow(res.codebook.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = Value::fromRow(res.partition.as_ref(), mr);
 }
 
 } // namespace numkit::comm

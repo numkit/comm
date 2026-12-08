@@ -2,6 +2,7 @@
 #pragma once
 
 #include <keel/array.h>
+#include <keel/bits.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/error.h>
@@ -20,16 +21,10 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
 
 namespace numkit::comm::detail {
-
-inline constexpr keel::f64 kPi = 3.14159265358979323846;
-
-[[nodiscard]] inline bool isText(const Value &v) noexcept
-{
-    return v.isChar() || v.isString();
-}
 
 [[nodiscard]] inline keel::String toLowerAscii(keel::StringRef sv)
 {
@@ -55,20 +50,30 @@ inline constexpr keel::f64 kPi = 3.14159265358979323846;
                                              : stem::comm::SymbolOrder::Gray;
 }
 
-[[nodiscard]] inline Value allocComplexLike(keel::Allocator *mr, const Value &x)
+template <typename Payload, typename Fn>
+void forEachNv(keel::ArrayRef<Value> args, const char *fnName, Payload &p, Fn &&fn)
 {
-    const auto &d = x.dims();
-    if (x.isScalar()) return Value::matrix(1, 1, ValueType::COMPLEX, mr);
-    if (d.is3D()) return Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::COMPLEX, mr);
-    return Value::matrix(d.rows(), d.cols(), ValueType::COMPLEX, mr);
+    if (args.size() < 2u) return;
+    argcheck::ArgParser parser(args, fnName, 1u);
+    parser.forEachRawNvPair([&](keel::StringRef key, const Value &val) { fn(p, key, val); });
 }
 
-[[nodiscard]] inline Value allocDoubleLike(keel::Allocator *mr, const Value &x)
+inline void addClone(BuiltinClass &cls, const char *clsName)
 {
-    const auto &d = x.dims();
-    if (x.isScalar()) return Value::scalar(0.0, mr);
-    if (d.is3D()) return Value::matrix3d(d.rows(), d.cols(), d.pages(), ValueType::DOUBLE, mr);
-    return Value::matrix(d.rows(), d.cols(), ValueType::DOUBLE, mr);
+    keel::String cname = keel::String::from(clsName);
+    cls.methods.put(keel::String::from("clone"),
+                    [cname = keel::move(cname)](Value &self, keel::ArrayRef<Value>, keel::usize,
+                                                keel::MutArrayRef<Value> outs, CallContext &ctx) {
+                        auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
+                        if (const ObjectState *os = self.objectStateConst())
+                            outs[0] = Value::object(cname, os->deepCopy(mr), /*isHandle=*/true, mr);
+                    });
+}
+
+inline void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize,
+                        keel::MutArrayRef<Value> outs, CallContext &)
+{
+    if (!outs.empty()) outs[0] = Value();
 }
 
 [[nodiscard]] inline keel::i32 roundI32(keel::f64 v) noexcept

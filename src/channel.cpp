@@ -11,11 +11,11 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
     const keel::f64 snrDb = argcheck::expectedReal(snr, 2, "snr", "awgn");
     keel::f64 sigPowDb = 0.0;
     if (!sigPower.isEmpty()) {
-        sigPowDb = detail::isText(sigPower)
+        sigPowDb = sigPower.isText()
             ? -1e10
             : argcheck::expectedReal(sigPower, 3, "sigpower", "awgn");
     }
-    if (detail::isText(powerType) && !stateVal.isEmpty())
+    if (powerType.isText() && !stateVal.isEmpty())
         throw Error("awgn: powertype must be the last input argument",
                     0, 0, "awgn", "", "numkit:awgn:powerTypeMustBeLast");
 
@@ -61,7 +61,7 @@ Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
     keel::String powType("dBW");
     bool complexOut = false;
     auto absorbFlag = [&](const Value &v) {
-        if (!detail::isText(v)) return;
+        if (!v.isText()) return;
         const keel::String s = v.toString();
         if (s == "dBW" || s == "dBm" || s == "linear") powType = s.clone();
         else if (s == "complex") complexOut = true;
@@ -200,7 +200,7 @@ Value scatterplot(const Value &x, const Value &nVal, const Value &offsetVal,
         ? keel::as<keel::usize>(keel::max(1, detail::roundI32(nVal.toScalar()))) : 1u;
     const keel::usize offset = offsetVal.isScalar()
         ? keel::as<keel::usize>(keel::max(0, detail::roundI32(offsetVal.toScalar()))) : 0u;
-    const keel::String plotStr = detail::isText(plotStrVal) ? plotStrVal.toString() : keel::String::from("b.");
+    const keel::String plotStr = plotStrVal.isText() ? plotStrVal.toString() : keel::String::from("b.");
 
     Value figOut[1];
     if (hVal.isObject()) {

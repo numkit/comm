@@ -130,7 +130,7 @@ Value cyclpoly(const Value &n, const Value &k, const Value &opt, keel::Allocator
     if (nVal < 1) throw Error("cyclpoly: N must be a positive integer", 0, 0, "cyclpoly", "", "numkit:cyclpoly:N");
     if (kVal < 1 || kVal > nVal) throw Error("cyclpoly: K must satisfy 1 <= K <= N", 0, 0, "cyclpoly", "", "numkit:cyclpoly:K");
 
-    const keel::String o = detail::isText(opt) ? detail::toLowerAscii(opt.toString()) : keel::String();
+    const keel::String o = opt.isText() ? detail::toLowerAscii(opt.toString()) : keel::String();
     stem::comm::CyclPolyMode mode = stem::comm::CyclPolyMode::All;
     if (o.empty()) mode = stem::comm::CyclPolyMode::First;
     else if (o.starts_with("mi")) mode = stem::comm::CyclPolyMode::Min;
@@ -155,7 +155,7 @@ void cyclgen(const Value &n, const Value &poly, const Value &opt, keel::MutArray
     if (nVal - *degRes < 1)
         throw Error("cyclgen: N must exceed the generator polynomial degree", 0, 0, "cyclgen", "", "numkit:cyclgen:N");
 
-    const bool systematic = !(detail::isText(opt) && detail::toLowerAscii(opt.toString()).contains("no"));
+    const bool systematic = !(opt.isText() && detail::toLowerAscii(opt.toString()).contains("no"));
     auto bmRes = stem::comm::cyclgen(keel::as<keel::i32>(nVal), p.as_ref(), systematic, scratch.allocator());
     if (!bmRes.is_ok()) throw Error("cyclgen: generator polynomial must divide x^N - 1", 0, 0, "cyclgen", "", "numkit:cyclgen:P2");
     const auto &bm = *bmRes;
@@ -174,7 +174,7 @@ void encode(const Value &msg, const Value &n, const Value &k, const Value &metho
 
     keel::String base;
     bool decimal = false;
-    parseCodingMethod(detail::isText(method) ? method.toString() : keel::String("hamming/binary"), base, decimal, "encode");
+    parseCodingMethod(method.isText() ? method.toString() : keel::String("hamming/binary"), base, decimal, "encode");
 
     const keel::usize r = msg.dims().rows(), c = msg.dims().cols(), nel = msg.numel();
     const bool isVec = (r == 1u || c == 1u), isRow = isVec && (r == 1u);
@@ -249,7 +249,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
 
     keel::String base;
     bool decimal = false;
-    parseCodingMethod(detail::isText(method) ? method.toString() : keel::String("hamming/binary"), base, decimal, "decode");
+    parseCodingMethod(method.isText() ? method.toString() : keel::String("hamming/binary"), base, decimal, "decode");
 
     const keel::usize r = code.dims().rows(), c = code.dims().cols(), nel = code.numel();
     const bool isVec = (r == 1u || c == 1u), isRow = isVec && (r == 1u);

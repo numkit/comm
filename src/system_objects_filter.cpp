@@ -8,31 +8,6 @@ namespace numkit::comm {
 
 namespace {
 
-template <typename Payload, typename Fn>
-void forEachNv(keel::ArrayRef<Value> args, const char *fnName, Payload &p, Fn &&fn)
-{
-    if (args.size() < 2u) return;
-    argcheck::ArgParser parser(args, fnName, 1u);
-    parser.forEachRawNvPair([&](keel::StringRef key, const Value &val) { fn(p, key, val); });
-}
-
-void addClone(BuiltinClass &cls, const char *clsName)
-{
-    keel::String cname = keel::String::from(clsName);
-    cls.methods.put(keel::String::from("clone"),
-                    [cname = keel::move(cname)](Value &self, keel::ArrayRef<Value>, keel::usize,
-                                                keel::MutArrayRef<Value> outs, CallContext &ctx) {
-                        auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-                        if (const ObjectState *os = self.objectStateConst())
-                            outs[0] = Value::object(cname, os->deepCopy(mr), mr);
-                    });
-}
-
-void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &)
-{
-    if (!outs.empty()) outs[0] = Value();
-}
-
 // ── RaisedCosineTransmitFilter & RaisedCosineReceiveFilter ──────────────────
 struct RaisedCosinePayload final : public NativePayload {
     bool isRx = false;
@@ -162,7 +137,7 @@ BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
         if (name.equals_ignore_ascii_case("Gain")) { out = Value::scalar(p.gain, mr); return true; }
         return false;
     };
-    addClone(cls, clsName);
+    detail::addClone(cls, clsName);
     return cls;
 }
 
@@ -238,9 +213,9 @@ BuiltinClass makeAwgnChannelClass()
     };
     cls.subsref = &awgnChanStepImpl;
     cls.methods.put(keel::String::from("step"), &awgnChanStepImpl);
-    cls.methods.put(keel::String::from("reset"), &noopResetFn);
-    cls.methods.put(keel::String::from("release"), &noopResetFn);
-    addClone(cls, "comm.AWGNChannel");
+    cls.methods.put(keel::String::from("reset"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("release"), &detail::noopResetFn);
+    detail::addClone(cls, "comm.AWGNChannel");
     return cls;
 }
 
@@ -251,10 +226,10 @@ Value raisedCosineTransmitFilter(keel::ArrayRef<Value> opts, keel::Allocator *mr
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<RaisedCosinePayload>(a, a);
     payload->isRx = false;
-    forEachNv(opts, "comm.RaisedCosineTransmitFilter", *payload, rcosApplyKV);
+    detail::forEachNv(opts, "comm.RaisedCosineTransmitFilter", *payload, rcosApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.RaisedCosineTransmitFilter", keel::move(st), a);
+    return Value::object("comm.RaisedCosineTransmitFilter", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value raisedCosineReceiveFilter(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -262,20 +237,20 @@ Value raisedCosineReceiveFilter(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<RaisedCosinePayload>(a, a);
     payload->isRx = true;
-    forEachNv(opts, "comm.RaisedCosineReceiveFilter", *payload, rcosApplyKV);
+    detail::forEachNv(opts, "comm.RaisedCosineReceiveFilter", *payload, rcosApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.RaisedCosineReceiveFilter", keel::move(st), a);
+    return Value::object("comm.RaisedCosineReceiveFilter", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value awgnChannel(keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<AwgnChannelPayload>(a);
-    forEachNv(opts, "comm.AWGNChannel", *payload, awgnChanApplyKV);
+    detail::forEachNv(opts, "comm.AWGNChannel", *payload, awgnChanApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.AWGNChannel", keel::move(st), a);
+    return Value::object("comm.AWGNChannel", keel::move(st), /*isHandle=*/true, a);
 }
 
 namespace detail {

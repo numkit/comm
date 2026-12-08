@@ -10,7 +10,7 @@ namespace {
 
 keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn)
 {
-    if (mTotal < 2u || (mTotal & (mTotal - 1u)) != 0u)
+    if (mTotal < 2u || !keel::is_power_of_two(mTotal))
         throw Error(keel::format("{}: constellation size must be a power of 2 (>= 2) in bit mode", fn),
                     0, 0, fn, "", keel::format("numkit:{}:NotPow2", fn));
     return keel::as<keel::usize>(keel::countr_zero(mTotal));
@@ -100,11 +100,11 @@ void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings
     po = Value::Empty;
     mp = Value::Empty;
     bitMode = false;
-    if (!opts.empty() && !detail::isText(opts[0])) {
+    if (!opts.empty() && !opts[0].isText()) {
         po = opts[0];
         opts = opts.slice(1u);
     }
-    if (!opts.empty() && !detail::isText(opts[0])) {
+    if (!opts.empty() && !opts[0].isText()) {
         mp = opts[0];
         opts = opts.slice(1u);
     }
@@ -114,7 +114,7 @@ void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings
         parser.forEachRawNvPair([&](keel::StringRef rawKey, const Value &val) {
             const keel::String key = detail::toLowerAscii(rawKey);
             if (key == "symbolmapping") {
-                if (detail::isText(val)) {
+                if (val.isText()) {
                     const keel::String vs = detail::toLowerAscii(val.toString());
                     if (vs == "gray") useGray = true;
                     else if (vs == "custom" || vs == "bin" || vs == "binary") useGray = false;
@@ -363,7 +363,7 @@ Value fskmod(const Value &x, const Value &m, const Value &freqSep, const Value &
     keel::String cont("cont");
     keel::String ord("gray");
     auto absorb = [&](const Value &v) {
-        if (!detail::isText(v)) return;
+        if (!v.isText()) return;
         const keel::String s = v.toString();
         if (s == "gray" || s == "bin") ord = s.clone();
         else if (s == "cont" || s == "discont") cont = s.clone();
@@ -393,7 +393,7 @@ Value fskdemod(const Value &y, const Value &m, const Value &freqSep, const Value
     if (sepVal <= 0.0 || nVal <= 0 || fsVal <= 0.0)
         throw Error("fskdemod: freq_sep / nsamp / fs must be positive", 0, 0, "fskdemod", "", "numkit:fskdemod:badparam");
 
-    const keel::String ord = detail::isText(symbolOrder) ? symbolOrder.toString() : keel::String("gray");
+    const keel::String ord = symbolOrder.isText() ? symbolOrder.toString() : keel::String("gray");
     const keel::usize nSym = y.numel() / keel::as<keel::usize>(nVal);
     Value out = Value::matrix(nSym, 1, ValueType::DOUBLE, mr);
     if (nSym == 0u) return out;

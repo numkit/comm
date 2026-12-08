@@ -42,9 +42,8 @@ TrellisBuffers readTrellis(const Value &t, const char *who, keel::Allocator *all
 
 bool isPow2Int(keel::f64 v) noexcept
 {
-    if (v < 1.0 || v != keel::floor(v)) return false;
-    const keel::u64 u = keel::as<keel::u64>(v);
-    return (u & (u - 1ULL)) == 0ULL;
+    if (v < 1.0 || !keel::is_integer(v) || v > 9007199254740992.0) return false;
+    return keel::is_power_of_two(keel::as<keel::u64>(v));
 }
 
 } // namespace
@@ -116,11 +115,11 @@ Value vitdec(const Value &code, const Value &trellis, const Value &, const Value
              const Value &decType, const Value &, const Value &, const Value &,
              const Value &, const Value &, const Value &, keel::Allocator *mr)
 {
-    const keel::String dt = detail::isText(decType) ? detail::toLowerAscii(decType.toString()) : keel::String("hard");
+    const keel::String dt = decType.isText() ? detail::toLowerAscii(decType.toString()) : keel::String("hard");
     if (dt != "hard")
         throw Error("vitdec: only hard-decision decoding is supported in this revision (soft/unquant deferred)",
                     0, 0, "vitdec", "", "numkit:vitdec:dectype");
-    const keel::String mode = detail::isText(opMode) ? detail::toLowerAscii(opMode.toString()) : keel::String("trunc");
+    const keel::String mode = opMode.isText() ? detail::toLowerAscii(opMode.toString()) : keel::String("trunc");
     if (mode != "trunc" && mode != "term")
         throw Error("vitdec: opmode must be 'trunc' or 'term' in this revision ('cont' deferred)",
                     0, 0, "vitdec", "", "numkit:vitdec:opmode");

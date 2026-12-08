@@ -26,9 +26,9 @@ stem::comm::SnrMode toSnrMode(keel::StringRef m) noexcept
 Value qfunc(const Value &x, keel::Allocator *mr)
 {
     const keel::usize n = x.numel();
-    Value out = detail::allocDoubleLike(mr, x);
-    if (n == 0u) return out;
+    if (n == 0u) return Value::like(x, ValueType::DOUBLE, mr);
     if (x.isScalar()) return Value::scalar(stem::comm::qfunc(x.toScalar()), mr);
+    Value out = Value::like(x, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     (void)stem::comm::qfunc_array(x.viewDouble(scratch), {out.doubleDataMut(), n});
     return out;
@@ -53,7 +53,7 @@ Value marcumq(const Value &a, const Value &b, const Value &m, keel::Allocator *m
 Value berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::ArrayRef<Value>,
               keel::Allocator *mr)
 {
-    const keel::String modStr = detail::isText(modType) ? modType.toString() : keel::String();
+    const keel::String modStr = modType.isText() ? modType.toString() : keel::String();
     const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
     stem::comm::AwgnMod awgnMod = stem::comm::AwgnMod::Psk;
     bool valid = true;
@@ -65,7 +65,7 @@ Value berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::Arr
     else valid = false;
 
     const keel::usize n = ebNo.numel();
-    Value out = detail::allocDoubleLike(mr, ebNo);
+    Value out = Value::like(ebNo, ValueType::DOUBLE, mr);
     if (n == 0u) return out;
     if (!valid) {
         keel::fill_n(out.doubleDataMut(), n, keel::Limits<keel::f64>::quiet_nan());
@@ -116,7 +116,7 @@ void berconfint(const Value &numErrs, const Value &numBits, const Value &level,
 Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> opts,
                  keel::Allocator *mr)
 {
-    if (!detail::isText(inMode))
+    if (!inMode.isText())
         throw Error("convertSNR: input 2 (inputmode) must be a string ('ebno', 'esno', or 'snr')",
                     0, 0, "convertSNR", "", "numkit:convertSNR:badInputMode");
     const keel::String rawIn = inMode.toString();
@@ -128,7 +128,7 @@ Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> 
     keel::String outLow("snr");
     keel::ArrayRef<Value> nvSlice = opts;
     keel::usize nvStartPos = 2u;
-    if (!opts.empty() && detail::isText(opts[0])) {
+    if (!opts.empty() && opts[0].isText()) {
         const keel::String rawCand = opts[0].toString();
         const keel::String cand = detail::toLowerAscii(rawCand);
         if (isSnrModeName(cand)) {
@@ -166,7 +166,7 @@ Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> 
 
     if (inLow == outLow) return snrIn;
     const keel::usize n = snrIn.numel();
-    Value out = detail::allocDoubleLike(mr, snrIn);
+    Value out = Value::like(snrIn, ValueType::DOUBLE, mr);
     if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     (void)stem::comm::convert_snr_array(snrIn.viewDouble(scratch), toSnrMode(inLow), toSnrMode(outLow),

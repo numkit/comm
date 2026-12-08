@@ -8,31 +8,6 @@ namespace numkit::comm {
 
 namespace {
 
-template <typename Payload, typename Fn>
-void forEachNv(keel::ArrayRef<Value> args, const char *fnName, Payload &p, Fn &&fn)
-{
-    if (args.size() < 2u) return;
-    argcheck::ArgParser parser(args, fnName, 1u);
-    parser.forEachRawNvPair([&](keel::StringRef key, const Value &val) { fn(p, key, val); });
-}
-
-void addClone(BuiltinClass &cls, const char *clsName)
-{
-    keel::String cname = keel::String::from(clsName);
-    cls.methods.put(keel::String::from("clone"),
-                    [cname = keel::move(cname)](Value &self, keel::ArrayRef<Value>, keel::usize,
-                                                keel::MutArrayRef<Value> outs, CallContext &ctx) {
-                        auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-                        if (const ObjectState *os = self.objectStateConst())
-                            outs[0] = Value::object(cname, os->deepCopy(mr), mr);
-                    });
-}
-
-void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &)
-{
-    if (!outs.empty()) outs[0] = Value();
-}
-
 // ── 6. comm.CRCGenerator & comm.CRCDetector ─────────────────────────────
 struct CrcPayload final : public NativePayload {
     bool isDetector = false;
@@ -58,7 +33,7 @@ struct CrcPayload final : public NativePayload {
 
 keel::Array<keel::u8> parseCrcPolyVal(const Value &v, keel::Allocator *alloc)
 {
-    if (detail::isText(v)) {
+    if (v.isText()) {
         auto res = stem::comm::crc_parse_poly_text(v.toString(), alloc);
         if (res.is_ok()) return keel::move(*res);
         return keel::Array<keel::u8>(alloc);
@@ -75,8 +50,8 @@ void crcApplyArgs(CrcPayload &p, keel::ArrayRef<Value> args, keel::Allocator *al
         p.poly = parseCrcPolyVal(args[0], alloc);
         args = args.slice(1u);
     }
-    forEachNv(args, p.isDetector ? "comm.CRCDetector" : "comm.CRCGenerator", p,
-              [alloc](CrcPayload &pl, keel::StringRef k, const Value &val) {
+    detail::forEachNv(args, p.isDetector ? "comm.CRCDetector" : "comm.CRCGenerator", p,
+                      [alloc](CrcPayload &pl, keel::StringRef k, const Value &val) {
                   if (k.equals_ignore_ascii_case("Polynomial")) pl.poly = parseCrcPolyVal(val, alloc);
                   else if (k.equals_ignore_ascii_case("ChecksumsPerFrame")) pl.checksumsPerFrame = keel::max(1, detail::roundI32(val.toScalar()));
               });
@@ -137,9 +112,9 @@ BuiltinClass makeCrcClass(const char *clsName, bool isDet)
     };
     cls.subsref = &crcStepImpl;
     cls.methods.put(keel::String::from("step"), &crcStepImpl);
-    cls.methods.put(keel::String::from("reset"), &noopResetFn);
-    cls.methods.put(keel::String::from("release"), &noopResetFn);
-    addClone(cls, clsName);
+    cls.methods.put(keel::String::from("reset"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("release"), &detail::noopResetFn);
+    detail::addClone(cls, clsName);
     return cls;
 }
 
@@ -168,8 +143,8 @@ void ofdmApplyArgs(OfdmPayload &p, keel::ArrayRef<Value> args)
         }
         args = args.slice(1u);
     }
-    forEachNv(args, p.isDemod ? "comm.OFDMDemodulator" : "comm.OFDMModulator", p,
-              [](OfdmPayload &pl, keel::StringRef k, const Value &val) {
+    detail::forEachNv(args, p.isDemod ? "comm.OFDMDemodulator" : "comm.OFDMModulator", p,
+                      [](OfdmPayload &pl, keel::StringRef k, const Value &val) {
                   if (k.equals_ignore_ascii_case("FFTLength")) pl.fftLength = keel::max(2, detail::roundI32(val.toScalar()));
                   else if (k.equals_ignore_ascii_case("NumGuardBandCarriers") && val.numel() >= 2u) {
                       keel::ArenaTemp s = keel::get_scratch();
@@ -210,8 +185,8 @@ BuiltinClass makeOfdmClass(const char *clsName, bool isDemod)
     };
     cls.subsref = &ofdmStepImpl;
     cls.methods.put(keel::String::from("step"), &ofdmStepImpl);
-    cls.methods.put(keel::String::from("reset"), &noopResetFn);
-    cls.methods.put(keel::String::from("release"), &noopResetFn);
+    cls.methods.put(keel::String::from("reset"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("release"), &detail::noopResetFn);
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
         const auto &p = *static_cast<const OfdmPayload *>(self.objectStateConst()->native.get());
@@ -228,7 +203,7 @@ BuiltinClass makeOfdmClass(const char *clsName, bool isDemod)
         }
         return false;
     };
-    addClone(cls, clsName);
+    detail::addClone(cls, clsName);
     return cls;
 }
 
@@ -290,10 +265,10 @@ BuiltinClass makeConstellationDiagramClass()
     };
     cls.subsref = &constDiagStepImpl;
     cls.methods.put(keel::String::from("step"), &constDiagStepImpl);
-    cls.methods.put(keel::String::from("reset"), &noopResetFn);
-    cls.methods.put(keel::String::from("release"), &noopResetFn);
-    cls.methods.put(keel::String::from("show"), &noopResetFn);
-    cls.methods.put(keel::String::from("hide"), &noopResetFn);
+    cls.methods.put(keel::String::from("reset"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("release"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("show"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("hide"), &detail::noopResetFn);
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
         const auto &p = *static_cast<const ConstellationPayload *>(self.objectStateConst()->native.get());
@@ -320,7 +295,7 @@ BuiltinClass makeConstellationDiagramClass()
         }
         return false;
     };
-    addClone(cls, "comm.ConstellationDiagram");
+    detail::addClone(cls, "comm.ConstellationDiagram");
     return cls;
 }
 
@@ -416,7 +391,7 @@ BuiltinClass makeSymbolSyncClass()
         }
         return false;
     };
-    addClone(cls, "comm.SymbolSynchronizer");
+    detail::addClone(cls, "comm.SymbolSynchronizer");
     return cls;
 }
 
@@ -430,7 +405,7 @@ Value crcGenerator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     crcApplyArgs(*payload, opts, a);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.CRCGenerator", keel::move(st), a);
+    return Value::object("comm.CRCGenerator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value crcDetector(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -441,7 +416,7 @@ Value crcDetector(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     crcApplyArgs(*payload, opts, a);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.CRCDetector", keel::move(st), a);
+    return Value::object("comm.CRCDetector", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value ofdmModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -452,7 +427,7 @@ Value ofdmModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     ofdmApplyArgs(*payload, opts);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.OFDMModulator", keel::move(st), a);
+    return Value::object("comm.OFDMModulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value ofdmDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -463,27 +438,27 @@ Value ofdmDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     ofdmApplyArgs(*payload, opts);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.OFDMDemodulator", keel::move(st), a);
+    return Value::object("comm.OFDMDemodulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value constellationDiagram(keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<ConstellationPayload>(a, a);
-    forEachNv(opts, "comm.ConstellationDiagram", *payload, constDiagApplyKV);
+    detail::forEachNv(opts, "comm.ConstellationDiagram", *payload, constDiagApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.ConstellationDiagram", keel::move(st), a);
+    return Value::object("comm.ConstellationDiagram", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value symbolSynchronizer(keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<SymbolSyncPayload>(a);
-    forEachNv(opts, "comm.SymbolSynchronizer", *payload, symSyncApplyKV);
+    detail::forEachNv(opts, "comm.SymbolSynchronizer", *payload, symSyncApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.SymbolSynchronizer", keel::move(st), a);
+    return Value::object("comm.SymbolSynchronizer", keel::move(st), /*isHandle=*/true, a);
 }
 
 namespace detail {

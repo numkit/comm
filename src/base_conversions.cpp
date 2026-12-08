@@ -9,7 +9,7 @@ namespace {
 
 bool parseMsbFlag(const Value &v, const char *who)
 {
-    if (!detail::isText(v))
+    if (!v.isText())
         throw Error(keel::format("{}: flag must be 'left-msb' or 'right-msb'", who),
                     0, 0, who, "", keel::format("numkit:{}:BadFlag", who));
     const keel::String s = v.toString();
@@ -63,14 +63,14 @@ Value bi2de(const Value &b, const Value &arg2, const Value &arg3, keel::Allocato
     keel::i32 base = 2;
     bool msb = false;
     auto absorb = [&](const Value &v, keel::i32 pos) {
-        if (detail::isText(v)) msb = parseMsbFlag(v, "bi2de");
+        if (v.isText()) msb = parseMsbFlag(v, "bi2de");
         else if (!v.isEmpty())
             base = argcheck::expectedInteger(argcheck::expectedReal(v, pos, "base", "bi2de"), pos, "base", "bi2de");
     };
     absorb(arg2, 2);
     absorb(arg3, 3);
     if (base < 2) throw Error("bi2de: base must be >= 2", 0, 0, "bi2de", "", "numkit:bi2de:BadBase");
-    if (b.dims().is3D()) throw Error("bi2de: input must be 2D", 0, 0, "bi2de", "", "numkit:bi2de:Not2D");
+    argcheck::require2DMatrix(b, "bi2de", "b", 1, "Not2D");
 
     const keel::usize rows = b.dims().rows(), cols = b.dims().cols();
     Value out = Value::matrix(rows, 1, ValueType::DOUBLE, mr);
@@ -90,7 +90,7 @@ Value de2bi(const Value &d, const Value &arg2, const Value &arg3, const Value &a
     keel::i32 numericFound = 0;
     auto absorb = [&](const Value &v, keel::i32 pos, bool present) {
         if (!present) return;
-        if (detail::isText(v)) {
+        if (v.isText()) {
             msb = parseMsbFlag(v, "de2bi");
         } else if (numericFound == 0) {
             if (!v.isEmpty())
@@ -102,9 +102,9 @@ Value de2bi(const Value &d, const Value &arg2, const Value &arg3, const Value &a
             ++numericFound;
         }
     };
-    const bool has4 = !arg4.isEmpty() || detail::isText(arg4);
-    const bool has3 = has4 || !arg3.isEmpty() || detail::isText(arg3);
-    const bool has2 = has3 || !arg2.isEmpty() || detail::isText(arg2);
+    const bool has4 = !arg4.isEmpty() || arg4.isText();
+    const bool has3 = has4 || !arg3.isEmpty() || arg3.isText();
+    const bool has2 = has3 || !arg2.isEmpty() || arg2.isText();
     absorb(arg2, 2, has2);
     absorb(arg3, 3, has3);
     absorb(arg4, 4, has4);

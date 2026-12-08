@@ -8,31 +8,6 @@ namespace numkit::comm {
 
 namespace {
 
-template <typename Payload, typename Fn>
-void forEachNv(keel::ArrayRef<Value> args, const char *fnName, Payload &p, Fn &&fn)
-{
-    if (args.size() < 2u) return;
-    argcheck::ArgParser parser(args, fnName, 1u);
-    parser.forEachRawNvPair([&](keel::StringRef key, const Value &val) { fn(p, key, val); });
-}
-
-void addClone(BuiltinClass &cls, const char *clsName)
-{
-    keel::String cname = keel::String::from(clsName);
-    cls.methods.put(keel::String::from("clone"),
-                    [cname = keel::move(cname)](Value &self, keel::ArrayRef<Value>, keel::usize,
-                                                keel::MutArrayRef<Value> outs, CallContext &ctx) {
-                        auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-                        if (const ObjectState *os = self.objectStateConst())
-                            outs[0] = Value::object(cname, os->deepCopy(mr), mr);
-                    });
-}
-
-void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &)
-{
-    if (!outs.empty()) outs[0] = Value();
-}
-
 // ── 1. comm.BarkerCode ──────────────────────────────────────────────────
 struct BarkerPayload final : public NativePayload {
     keel::i32 length = 7;
@@ -116,7 +91,7 @@ BuiltinClass makeBarkerClass()
         }
         return false;
     };
-    addClone(cls, "comm.BarkerCode");
+    detail::addClone(cls, "comm.BarkerCode");
     return cls;
 }
 
@@ -203,13 +178,13 @@ BuiltinClass makeDbpskClass(const char *clsName, bool isDemod)
         }
         return false;
     };
-    addClone(cls, clsName);
+    detail::addClone(cls, clsName);
     return cls;
 }
 
 // ── 3. comm.QPSKModulator & comm.QPSKDemodulator ────────────────────────
 struct QpskPayload final : public NativePayload {
-    keel::f64 phaseOffset = detail::kPi / 4.0;
+    keel::f64 phaseOffset = keel::kPi / 4.0;
     bool bitIO = false, gray = true, isDemod = false;
 
     keel::Arc<NativePayload> clone(keel::Allocator *alloc = nullptr) const override
@@ -269,8 +244,8 @@ BuiltinClass makeQpskClass(const char *clsName, bool isDemod)
     };
     cls.subsref = &qpskStepImpl;
     cls.methods.put(keel::String::from("step"), &qpskStepImpl);
-    cls.methods.put(keel::String::from("reset"), &noopResetFn);
-    cls.methods.put(keel::String::from("release"), &noopResetFn);
+    cls.methods.put(keel::String::from("reset"), &detail::noopResetFn);
+    cls.methods.put(keel::String::from("release"), &detail::noopResetFn);
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
         const auto &p = *static_cast<const QpskPayload *>(self.objectStateConst()->native.get());
@@ -288,7 +263,7 @@ BuiltinClass makeQpskClass(const char *clsName, bool isDemod)
         }
         return false;
     };
-    addClone(cls, clsName);
+    detail::addClone(cls, clsName);
     return cls;
 }
 
@@ -298,10 +273,10 @@ Value barkerCode(keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<BarkerPayload>(a);
-    forEachNv(opts, "comm.BarkerCode", *payload, barkerApplyKV);
+    detail::forEachNv(opts, "comm.BarkerCode", *payload, barkerApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.BarkerCode", keel::move(st), a);
+    return Value::object("comm.BarkerCode", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value dbpskModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -310,10 +285,10 @@ Value dbpskModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     auto payload = keel::make_arc_in<DbpskPayload>(a);
     payload->isDemod = false;
     if (opts.size() == 1u && opts[0].isScalar()) payload->phaseRotation = opts[0].toScalar();
-    else forEachNv(opts, "comm.DBPSKModulator", *payload, dbpskApplyKV);
+    else detail::forEachNv(opts, "comm.DBPSKModulator", *payload, dbpskApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.DBPSKModulator", keel::move(st), a);
+    return Value::object("comm.DBPSKModulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value dbpskDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -322,10 +297,10 @@ Value dbpskDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     auto payload = keel::make_arc_in<DbpskPayload>(a);
     payload->isDemod = true;
     if (opts.size() == 1u && opts[0].isScalar()) payload->phaseRotation = opts[0].toScalar();
-    else forEachNv(opts, "comm.DBPSKDemodulator", *payload, dbpskApplyKV);
+    else detail::forEachNv(opts, "comm.DBPSKDemodulator", *payload, dbpskApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.DBPSKDemodulator", keel::move(st), a);
+    return Value::object("comm.DBPSKDemodulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value qpskModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -333,10 +308,10 @@ Value qpskModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<QpskPayload>(a);
     payload->isDemod = false;
-    forEachNv(opts, "comm.QPSKModulator", *payload, qpskApplyKV);
+    detail::forEachNv(opts, "comm.QPSKModulator", *payload, qpskApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.QPSKModulator", keel::move(st), a);
+    return Value::object("comm.QPSKModulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value qpskDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -344,10 +319,10 @@ Value qpskDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     auto *a = detail::resolveAlloc(mr);
     auto payload = keel::make_arc_in<QpskPayload>(a);
     payload->isDemod = true;
-    forEachNv(opts, "comm.QPSKDemodulator", *payload, qpskApplyKV);
+    detail::forEachNv(opts, "comm.QPSKDemodulator", *payload, qpskApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.QPSKDemodulator", keel::move(st), a);
+    return Value::object("comm.QPSKDemodulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 namespace detail {
