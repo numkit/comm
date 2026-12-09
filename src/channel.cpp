@@ -19,7 +19,7 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
         throw Error("awgn: powertype must be the last input argument",
                     0, 0, "awgn", "", "numkit:awgn:powerTypeMustBeLast");
 
-    const bool isComplex = (x.type() == ValueType::COMPLEX);
+    const bool isComplex = x.isComplex();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::f64 sigPow = 1.0;
     if (sigPowDb < -1e9) {
