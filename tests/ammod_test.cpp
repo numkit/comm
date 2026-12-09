@@ -3,7 +3,7 @@
 // Regression guard for ammod() — amplitude modulator.
 // y = (x + carr_amp) .* cos(2π·Fc·t + ini_phase)
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

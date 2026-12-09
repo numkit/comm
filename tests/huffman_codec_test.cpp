@@ -6,7 +6,7 @@
 // Bit codes are non-unique (Huffman tie-breaking), so we focus on
 // round-trip identity rather than literal bit patterns.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

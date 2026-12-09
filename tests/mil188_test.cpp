@@ -3,7 +3,7 @@
 // Regression guard for mil188qammod / mil188qamdemod
 // (MIL-STD-188-110 QAM, currently M=16 only).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

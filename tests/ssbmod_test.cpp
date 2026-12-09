@@ -4,7 +4,7 @@
 //   y = x · cos(2π·Fc·t + ini_phase) ± imag(hilbert(x)) · sin(...)
 // (lower sideband uses +, upper uses -).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

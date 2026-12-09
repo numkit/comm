@@ -3,7 +3,7 @@
 // Regression guard for compand() — μ-law / A-law compressor /
 // expander. Bit-equality with MATLAB R2025b expected.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

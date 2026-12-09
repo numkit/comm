@@ -4,7 +4,7 @@
 // matrices from the MATLAB R2025b probe (cyclgen(7,[1 0 1 1])).
 
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

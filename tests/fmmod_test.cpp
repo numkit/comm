@@ -4,7 +4,7 @@
 //   int_x = cumsum(x) / Fs
 //   y = cos(2π·Fc·t + 2π·freqdev·int_x + ini_phase)
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

@@ -9,7 +9,7 @@
 // pin avglen and prefix-freeness; the literal bit patterns are not
 // asserted.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

@@ -5,7 +5,7 @@
 // ordering, NOT 'gray' (unlike qammod, which defaults to 'gray').
 // nk previously defaulted all four to 'gray'.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

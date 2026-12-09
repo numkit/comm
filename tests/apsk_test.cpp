@@ -5,7 +5,7 @@
 // default); MATLAB's default 'gray' mapping is deferred and tests
 // passing it through MATLAB use the same identity mapping for parity.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

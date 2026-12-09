@@ -3,7 +3,7 @@
 // Regression guard for genqammod / genqamdemod (generic
 // constellation modulation/demodulation).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

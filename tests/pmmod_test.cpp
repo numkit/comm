@@ -3,7 +3,7 @@
 // Regression guard for pmmod() — phase modulator.
 // y = cos(2π·Fc·t + phasedev·x + ini_phase)
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

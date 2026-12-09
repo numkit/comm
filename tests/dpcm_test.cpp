@@ -4,7 +4,7 @@
 // Code Modulation encoder + decoder. Bit-equal with MATLAB R2025b
 // on the standard probe (1st-order predictor, 6-bin codebook).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

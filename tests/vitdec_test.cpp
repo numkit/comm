@@ -6,7 +6,7 @@
 // Communications Toolbox scripts) — so this gtest is the primary guard.
 
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

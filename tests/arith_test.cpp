@@ -3,7 +3,7 @@
 // Regression guard for arithenco / arithdeco — arithmetic coding pair.
 // Bit-equal with MATLAB R2025b on encoded bit string and round-trip.
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

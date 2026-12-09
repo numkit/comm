@@ -4,7 +4,7 @@
 // utilities: bit2int / int2bit / bi2de / de2bi / vec2mat.
 
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

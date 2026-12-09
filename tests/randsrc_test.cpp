@@ -4,7 +4,7 @@
 // Bit-equal with MATLAB R2025b when an explicit seed is supplied
 // (uses the keel::random::Mt19937 RNG = MATLAB's mt19937ar).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

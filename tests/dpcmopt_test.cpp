@@ -9,7 +9,7 @@
 // correctness MATLAB-independently (it recovers the coefficients of a
 // known AR process).
 
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

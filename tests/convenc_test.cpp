@@ -9,7 +9,7 @@
 
 #include <keel/core.h>
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

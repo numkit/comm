@@ -6,7 +6,7 @@
 //   gen2par([I_3|P]) -> [P' | I_2]; the map is an involution.
 
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

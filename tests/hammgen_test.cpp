@@ -5,7 +5,7 @@
 //   hammgen(3) -> (7,4) Hamming code; hammgen(4) -> (15,11).
 
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

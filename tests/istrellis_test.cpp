@@ -4,7 +4,7 @@
 // poly2trellis output is recognised and non-trellis values are rejected.
 
 #include <numkit/comm.hpp>
-#include <numkit/core/standard_engine.hpp>
+#include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;
