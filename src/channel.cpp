@@ -21,17 +21,12 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
 
     const bool isComplex = x.isComplex();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::f64 sigPow = 1.0;
-    if (sigPowDb < -1e9) {
-        sigPow = isComplex ? stem::comm::avg_power_complex(x.viewComplex(scratch))
-                           : stem::comm::avg_power_real(x.viewDouble(scratch));
-    } else {
-        sigPow = keel::pow(10.0, sigPowDb / 10.0);
-    }
-    if (sigPow <= 0.0) sigPow = 1.0;
-
-    const keel::f64 noisePow = sigPow / keel::pow(10.0, snrDb / 10.0);
-    const keel::f64 sigma = keel::sqrt(isComplex ? (noisePow * 0.5) : noisePow);
+    const keel::f64 sigPow = (sigPowDb < -1e9)
+        ? (isComplex ? stem::comm::avg_power_complex(x.viewComplex(scratch))
+                     : stem::comm::avg_power_real(x.viewDouble(scratch)))
+        : stem::comm::db_to_linear_power(sigPowDb, false);
+    const keel::f64 sigma = stem::comm::awgn_noise_sigma(
+        snrDb, 10.0 * keel::log10((sigPow > 0.0) ? sigPow : 1.0), isComplex);
     const keel::usize n = x.numel();
     Value out = isComplex
         ? (x.isScalar() ? Value::matrix(1, 1, ValueType::COMPLEX, mr) : numkit::createLike(x, ValueType::COMPLEX, mr))
@@ -72,13 +67,8 @@ Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
     absorbFlag(arg6);
     absorbFlag(arg7);
 
-    keel::f64 powerLin = 0.0;
-    if (powType == "linear") powerLin = pVal;
-    else if (powType == "dBm") powerLin = keel::pow(10.0, (pVal - 30.0) / 10.0);
-    else powerLin = keel::pow(10.0, pVal / 10.0);
-    if (powerLin < 0.0) powerLin = 0.0;
-
-    const keel::f64 sigma = keel::sqrt(complexOut ? (powerLin * 0.5) : powerLin);
+    const keel::f64 sigma = stem::comm::wgn_noise_sigma(
+        pVal, powType == "dBm", powType == "linear", complexOut);
     const keel::usize total = rows * cols;
     auto &rngCtx = detail::resolveRng(rng);
     if (complexOut) {
