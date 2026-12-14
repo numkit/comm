@@ -1,19 +1,135 @@
-// Generic QAM, APSK, FSK, and OFDM modulation/demodulation builtins.
+// Generic QAM, APSK, and FSK modulation/demodulation builtins.
 
 #include "comm_internal.hpp"
-#include <keel/bits.h>
 #include <numkit/comm.hpp>
 
 namespace numkit::comm {
 
 namespace {
 
-keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn)
+void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings, keel::usize nTot,
+                   const char *fn, bool isMod, Value &po, Value &mp,
+                   detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts,
+                   keel::Allocator *mr)
 {
-    if (mTotal < 2u || !keel::is_power_of_two(mTotal))
-        throw Error(keel::format("{}: constellation size must be a power of 2 (>= 2) in bit mode", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:NotPow2", fn));
-    return keel::as<keel::usize>(keel::countr_zero(mTotal));
+    po = Value::Empty;
+    mp = Value::Empty;
+    if (!opts.empty() && !opts[0].isText()) {
+        po = opts[0];
+        opts = opts.slice(1u);
+    }
+    if (!opts.empty() && !opts[0].isText()) {
+        mp = opts[0];
+        opts = opts.slice(1u);
+    }
+    enum class ApskMapKind : keel::u8 { ContourwiseGray = 0, EqualGray = 1, Sequential = 2, Custom = 3 };
+    ApskMapKind mapKind = mp.isEmpty() ? ApskMapKind::ContourwiseGray : ApskMapKind::Custom;
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<Value> remNv(scratch.allocator());
+    // Forward SymbolMapping/CustomSymbolMapping and collect remaining standard NV options cleanly.
+    // Split sequentially via ArgParser without duplicating parseModNv/parseDemodNv logic.
+    if (!opts.empty()) {
+        argcheck::ArgParser parser(opts, fn, 3u);
+        keel::Array<Value> nvOnly(scratch.allocator());
+        parser.forEachRawNvPair([&](keel::StringRef rawKey, const Value &val) {
+            const keel::String key = detail::toLowerAscii(rawKey);
+            if (key == "symbolmapping") {
+                if (val.isText()) {
+                    const keel::String vs = detail::toLowerAscii(val.toString());
+                    if (vs == "contourwise-gray") {
+                        mapKind = ApskMapKind::ContourwiseGray;
+                    } else if (vs == "gray") {
+                        mapKind = ApskMapKind::EqualGray;
+                    } else if (vs == "custom" || vs == "bin" || vs == "binary") {
+                        mapKind = ApskMapKind::Sequential;
+                    } else {
+                        throw Error(keel::format("{}: invalid SymbolMapping '{}'", fn, vs),
+                                    0, 0, fn, "", keel::format("numkit:{}:BadMapping", fn));
+                    }
+                } else {
+                    mp = val;
+                    mapKind = ApskMapKind::Custom;
+                }
+            } else if (key == "customsymbolmapping") {
+                mp = val;
+                mapKind = ApskMapKind::Custom;
+            } else {
+                const Value pair[2] = {Value::fromString(rawKey, scratch.allocator()), val};
+                if (isMod && modOpts) detail::parseModNv(keel::ArrayRef<Value>(pair, 2u), fn, false, true, *modOpts);
+                else if (!isMod && demodOpts) detail::parseDemodNv(keel::ArrayRef<Value>(pair, 2u), fn, false, *demodOpts);
+            }
+        }, keel::format("numkit:{}:BadNV", fn));
+    }
+    if (mapKind == ApskMapKind::ContourwiseGray || mapKind == ApskMapKind::EqualGray) {
+        mp = Value::matrix(1u, nTot, ValueType::DOUBLE, mr);
+        keel::Array<keel::i32> grayMap(nTot, 0, scratch.allocator());
+        const keel::Error err = (mapKind == ApskMapKind::ContourwiseGray)
+            ? stem::comm::apsk_contourwise_gray_mapping(rings, grayMap.as_mut_ref())
+            : stem::comm::apsk_gray_mapping_strict(rings, grayMap.as_mut_ref());
+        detail::throwIfErr(
+            err, fn, keel::format("numkit:{}:BadMapping", fn).c_str(),
+            mapKind == ApskMapKind::EqualGray
+                ? "apsk: 'gray' SymbolMapping requires equal power-of-2 ring sizes"
+                : "apsk: 'contourwise-gray' requires ring sizes divisible by 4 and power-of-2 total M");
+        keel::vmath::convert(grayMap.as_ref(), keel::MutArrayRef<keel::f64>(mp.doubleDataMut(), nTot));
+    }
+}
+
+keel::Array<keel::c64> buildApskConstellation(
+    const Value &mVal, const Value &radiiVal, keel::ArrayRef<Value> opts,
+    const char *fn, bool isMod, detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts,
+    keel::ArenaTemp &scratch, keel::Allocator *mr)
+{
+    if (!mVal.isNumeric() || mVal.isComplex() || !radiiVal.isNumeric() || radiiVal.isComplex())
+        throw Error(keel::format("{}: M and radii must be real numeric vectors", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
+    const auto mD = mVal.viewDouble(scratch);
+    if (mD.size() < 2u)
+        throw Error(keel::format("{}: M must contain at least 2 rings", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
+    keel::Array<keel::usize> rings(mD.size(), 0u, scratch.allocator());
+    const auto totRes = stem::comm::apsk_validate_ring_sizes(mD, rings.as_mut_ref());
+    if (!totRes.is_ok())
+        throw Error(keel::format("{}: M must contain positive integers >= 1", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
+    const keel::usize nTot = *totRes;
+    const auto rD = radiiVal.viewDouble(scratch);
+    if (rD.size() != rings.size())
+        throw Error(keel::format("{}: M and radii must have equal length", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:DimMismatch", fn));
+
+    Value po, mp;
+    parseApskTail(opts, rings.as_ref(), nTot, fn, isMod, po, mp, modOpts, demodOpts, mr);
+    if (!po.isEmpty() && po.numel() != 1u && po.numel() != rings.size())
+        throw Error(keel::format("{}: phaseoffset length must match M", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:PhaseLen", fn));
+    if (!mp.isEmpty() && mp.numel() != nTot)
+        throw Error(keel::format("{}: SymbolMapping length must equal sum(M)", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:MappingLen", fn));
+
+    keel::Array<keel::f64> pVec(scratch.allocator());
+    if (po.numel() == 1u) {
+        pVec.resize(rings.size(), po.viewDouble(scratch)[0]);
+    } else if (po.numel() > 0u) {
+        const auto pv = po.viewDouble(scratch);
+        pVec.resize(pv.size(), 0.0);
+        keel::copy_n(pv.data(), pv.size(), pVec.data());
+    }
+    keel::Array<keel::i32> mapVec(scratch.allocator());
+    if (!mp.isEmpty()) {
+        mapVec.resize(nTot, 0);
+        if (!stem::comm::validate_permutation_0_to_m(
+                mp.viewDouble(scratch), nTot, mapVec.as_mut_ref(), scratch.allocator()))
+            throw Error(keel::format("{}: SymbolMapping must be a permutation of 0..sum(M)-1", fn),
+                        0, 0, fn, "", keel::format("numkit:{}:Mapping", fn));
+    }
+    auto res = stem::comm::apsk_constellation_mapped(
+        rings.as_ref(), rD, pVec.as_ref(), mapVec.as_ref(), scratch.allocator());
+    if (!res.is_ok())
+        throw Error(keel::format("{}: invalid APSK constellation parameters", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:InvalidConstellation", fn));
+    return keel::move(*res);
 }
 
 Value scaleConstellationUnitPower(const Value &c, const char *fn, keel::Allocator *mr)
@@ -28,173 +144,13 @@ Value scaleConstellationUnitPower(const Value &c, const char *fn, keel::Allocato
                     0, 0, fn, "", keel::format("numkit:{}:BadConstellation", fn));
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (c.isComplex()) {
-        Value out = Value::matrix(c.dims().rows(), c.dims().cols(), ValueType::COMPLEX, mr);
-        (void)stem::comm::scale_unit_power_complex(c.viewComplex(scratch), {out.complexDataMut(), m});
-        return out;
+        keel::Array<keel::c64> out(m, keel::c64(0.0, 0.0), scratch.allocator());
+        keel::discard(stem::comm::scale_unit_power_complex(c.viewComplex(scratch), out.as_mut_ref()));
+        return Value::fromBuffer(c.dims(), out.as_ref(), ValueType::COMPLEX, mr);
     }
-    Value out = Value::matrix(c.dims().rows(), c.dims().cols(), ValueType::DOUBLE, mr);
-    (void)stem::comm::scale_unit_power_real(c.viewDouble(scratch), {out.doubleDataMut(), m});
-    return out;
-}
-
-Value packBits2D(const Value &x, keel::usize bps, const char *fn, keel::Allocator *mr)
-{
-    if ((!x.isNumeric() && !x.isLogical()) || x.isComplex())
-        throw Error(keel::format("{}: bit input must be real numeric or logical", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:InvalidBit", fn));
-    const keel::usize h = x.dims().rows();
-    const keel::usize w = x.dims().cols();
-    if (x.numel() != h * w)
-        throw Error(keel::format("{}: bit input must be a 2-D matrix or vector", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:BitLength", fn));
-    const bool rowVec = (h == 1u && w >= bps && (h % bps != 0u));
-    const keel::usize bitLen = rowVec ? w : h;
-    if (bitLen == 0u || (bitLen % bps) != 0u)
-        throw Error(keel::format("{}: bit input length must be a positive multiple of log2(M)", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:BitLength", fn));
-    const keel::usize nSyms = bitLen / bps;
-    const keel::usize nCols = rowVec ? 1u : w;
-    Value syms = rowVec ? Value::matrix(1, nSyms, ValueType::DOUBLE, mr)
-                        : Value::matrix(nSyms, nCols, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
-    const keel::MatRef<keel::f64> inMat = rowVec ? keel::MatRef<keel::f64>(xv, w, 1u)
-                                                 : keel::MatRef<keel::f64>(xv, h, w);
-    const keel::MutMatRef<keel::f64> outMat(
-        keel::MutArrayRef<keel::f64>(syms.doubleDataMut(), nSyms * nCols), nSyms, nCols);
-    if (!stem::comm::pack_bits_to_symbols_2d(inMat, bps, outMat).is_ok())
-        throw Error(keel::format("{}: bit input must contain only 0 and 1", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:InvalidBit", fn));
-    return syms;
-}
-
-Value unpackBits2D(const Value &syms, keel::usize bps, const char *fn, keel::Allocator *mr)
-{
-    if ((!syms.isNumeric() && !syms.isLogical()) || syms.isComplex())
-        throw Error(keel::format("{}: demodulated symbols must be real numeric", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:InvalidSymbol", fn));
-    const keel::usize h = syms.dims().rows();
-    const keel::usize w = syms.dims().cols();
-    if (syms.numel() != h * w)
-        throw Error(keel::format("{}: symbol array must be 2-D", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:InvalidSymbol", fn));
-    const bool rowVec = (h == 1u && w > 1u);
-    const keel::usize nSyms = rowVec ? w : h;
-    const keel::usize nCols = rowVec ? 1u : w;
-    Value bits = rowVec ? Value::matrix(1, nSyms * bps, ValueType::DOUBLE, mr)
-                        : Value::matrix(nSyms * bps, nCols, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto sv = syms.viewDouble(scratch);
-    const keel::MatRef<keel::f64> inMat = rowVec ? keel::MatRef<keel::f64>(sv, w, 1u)
-                                                 : keel::MatRef<keel::f64>(sv, h, w);
-    const keel::MutMatRef<keel::f64> outMat(
-        keel::MutArrayRef<keel::f64>(bits.doubleDataMut(), nSyms * bps * nCols), nSyms * bps, nCols);
-    (void)stem::comm::unpack_symbols_to_bits_2d(inMat, bps, outMat);
-    return bits;
-}
-
-void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings, keel::usize nTot,
-                   const char *fn, bool isMod, Value &po, Value &mp, bool &bitMode,
-                   keel::Allocator *mr)
-{
-    po = Value::Empty;
-    mp = Value::Empty;
-    bitMode = false;
-    if (!opts.empty() && !opts[0].isText()) {
-        po = opts[0];
-        opts = opts.slice(1u);
-    }
-    if (!opts.empty() && !opts[0].isText()) {
-        mp = opts[0];
-        opts = opts.slice(1u);
-    }
-    bool useGray = false;
-    if (!opts.empty()) {
-        argcheck::ArgParser parser(opts, fn, 3u);
-        parser.forEachRawNvPair([&](keel::StringRef rawKey, const Value &val) {
-            const keel::String key = detail::toLowerAscii(rawKey);
-            if (key == "symbolmapping") {
-                if (val.isText()) {
-                    const keel::String vs = detail::toLowerAscii(val.toString());
-                    if (vs == "gray") useGray = true;
-                    else if (vs == "custom" || vs == "bin" || vs == "binary") useGray = false;
-                    else throw Error(keel::format("{}: SymbolMapping must be 'gray', 'custom', or numeric", fn),
-                                     0, 0, fn, "", keel::format("numkit:{}:BadMapping", fn));
-                } else {
-                    mp = val;
-                    useGray = false;
-                }
-            } else if (key == "customsymbolmapping") {
-                mp = val;
-                useGray = false;
-            } else if (isMod && key == "inputtype") {
-                const keel::String vs = detail::toLowerAscii(val.toString());
-                if (vs == "bit") bitMode = true;
-                else if (vs == "integer") bitMode = false;
-                else throw Error("apskmod: InputType must be 'integer' or 'bit'",
-                                 0, 0, "apskmod", "", "numkit:apskmod:BadInputType");
-            } else if (!isMod && key == "outputtype") {
-                const keel::String vs = detail::toLowerAscii(val.toString());
-                if (vs == "bit") bitMode = true;
-                else if (vs == "integer") bitMode = false;
-                else throw Error("apskdemod: OutputType must be 'integer' or 'bit'",
-                                 0, 0, "apskdemod", "", "numkit:apskdemod:BadOutputType");
-            } else if (key != "plotconstellation" && key != "noisevariance") {
-                throw Error(keel::format("{}: unknown option '{}'", fn, rawKey),
-                            0, 0, fn, "", keel::format("numkit:{}:BadOption", fn));
-            }
-        }, keel::format("numkit:{}:BadNV", fn));
-    }
-    if (useGray && mp.isEmpty()) {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        mp = Value::matrix(1, nTot, ValueType::DOUBLE, mr);
-        keel::Array<keel::i32> grayMap(nTot, 0, scratch.allocator());
-        (void)stem::comm::apsk_gray_mapping(rings, grayMap.as_mut_ref());
-        keel::vmath::convert(grayMap.as_ref(), keel::MutArrayRef<keel::f64>(mp.doubleDataMut(), nTot));
-    }
-}
-
-void prepareApskParams(const Value &mVal, const Value &radiiVal, const Value &po, const Value &mp,
-                       const char *fn, keel::ArenaTemp &scratch,
-                       keel::Array<keel::usize> &ringsOut, keel::Array<keel::f64> &radiiOut,
-                       keel::Array<keel::f64> &phasesOut, keel::Array<keel::i32> &mapOut,
-                       keel::usize &nTotOut)
-{
-    const auto mD = mVal.viewDouble(scratch);
-    ringsOut.resize(mD.size(), 0u);
-    const auto totRes = stem::comm::apsk_validate_ring_sizes(mD, ringsOut.as_mut_ref());
-    if (!totRes.is_ok())
-        throw Error(keel::format("{}: M must contain positive integers >= 1", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
-    nTotOut = *totRes;
-
-    const auto rD = radiiVal.viewDouble(scratch);
-    radiiOut.resize(rD.size(), 0.0);
-    if (!rD.empty()) keel::copy_n(rD.data(), rD.size(), radiiOut.data());
-    if (ringsOut.empty() || ringsOut.size() != radiiOut.size())
-        throw Error(keel::format("{}: M and radii must be vectors of same length", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:DimMismatch", fn));
-    if (!po.isEmpty() && po.numel() != 1u && po.numel() != ringsOut.size())
-        throw Error(keel::format("{}: phaseoffset length must match M", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:PhaseLen", fn));
-    if (!mp.isEmpty() && mp.numel() != nTotOut)
-        throw Error(keel::format("{}: SymbolMapping length must equal sum(M)", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:MappingLen", fn));
-
-    if (po.numel() == 1u && ringsOut.size() > 1u) {
-        phasesOut.resize(ringsOut.size(), po.viewDouble(scratch)[0]);
-    } else if (po.numel() > 0u) {
-        const auto pv = po.viewDouble(scratch);
-        phasesOut.resize(pv.size(), 0.0);
-        keel::copy_n(pv.data(), pv.size(), phasesOut.data());
-    }
-    if (!mp.isEmpty()) {
-        mapOut.resize(nTotOut, 0);
-        detail::throwIfErr(
-            stem::comm::check_and_convert_symbols(mp.viewDouble(scratch),
-                                                  keel::as<keel::i32>(nTotOut), mapOut.as_mut_ref()),
-            fn, keel::format("numkit:{}:Mapping", fn).c_str(), "apsk: SymbolMapping out of range");
-    }
+    keel::Array<keel::f64> out(m, 0.0, scratch.allocator());
+    keel::discard(stem::comm::scale_unit_power_real(c.viewDouble(scratch), out.as_mut_ref()));
+    return Value::fromBuffer(c.dims(), out.as_ref(), ValueType::DOUBLE, mr);
 }
 
 } // namespace
@@ -202,33 +158,21 @@ void prepareApskParams(const Value &mVal, const Value &radiiVal, const Value &po
 Value genqammod(const Value &x, const Value &constellation, keel::ArrayRef<Value> opts,
                 keel::Allocator *mr)
 {
-    bool bitInput = false;
-    bool unitPower = false;
-    if (!opts.empty()) {
-        argcheck::ArgParser parser(opts, "genqammod", 3u);
-        parser.forEachRawNvPair([&](keel::StringRef rawKey, const Value &val) {
-            const keel::String key = detail::toLowerAscii(rawKey);
-            if (key == "inputtype") {
-                const keel::String v = detail::toLowerAscii(val.toString());
-                if (v == "bit") bitInput = true;
-                else if (v == "integer") bitInput = false;
-                else throw Error("genqammod: InputType must be 'integer' or 'bit'",
-                                 0, 0, "genqammod", "", "numkit:genqammod:BadInputType");
-            } else if (key == "unitaveragepower") {
-                unitPower = val.toScalar() != 0.0;
-            } else if (key != "plotconstellation") {
-                throw Error(keel::format("genqammod: unknown option '{}'", rawKey),
-                            0, 0, "genqammod", "", "numkit:genqammod:BadOption");
-            }
-        }, "numkit:genqammod:BadNV");
-    }
+    detail::ModNvOpts nvOpts;
+    detail::parseModNv(opts, "genqammod", true, false, nvOpts);
 
-    Value c = unitPower ? scaleConstellationUnitPower(constellation, "genqammod", mr) : constellation;
+    const bool cSng = detail::isSinglePrecision(constellation);
+    Value c = nvOpts.unitAvgPower ? scaleConstellationUnitPower(constellation, "genqammod", mr) : constellation;
     const keel::usize mTotal = c.numel();
     if (mTotal == 0u)
         throw Error("genqammod: constellation must be non-empty", 0, 0, "genqammod", "", "numkit:genqammod:EmptyConst");
 
-    Value xEff = bitInput ? packBits2D(x, bitsPerSymbolPow2(mTotal, "genqammod"), "genqammod", mr) : x;
+    Value xEff = nvOpts.bitInput
+        ? detail::packBits2D(x, detail::bitsPerSymbolPow2(mTotal, "genqammod"), "genqammod", mr)
+        : x;
+    if ((!xEff.isNumeric() && !xEff.isLogical()) || xEff.isComplex())
+        throw Error("genqammod: input must be real numeric", 0, 0, "genqammod", "", "numkit:genqammod:InputType");
+
     const keel::usize n = xEff.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
@@ -237,219 +181,147 @@ Value genqammod(const Value &x, const Value &constellation, keel::ArrayRef<Value
         "genqammod", "numkit:genqammod:OutOfRange", "genqammod: index out of range [0, M-1]");
 
     if (c.isComplex()) {
-        Value out = Value::matrix(xEff.dims().rows(), xEff.dims().cols(), ValueType::COMPLEX, mr);
-        if (n > 0u) (void)stem::comm::genqam_mod(syms.as_ref(), c.viewComplex(scratch), {out.complexDataMut(), n});
-        return out;
+        keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
+        if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), c.viewComplex(scratch), cbuf.as_mut_ref()));
+        return Value::fromBuffer(xEff.dims(), cbuf.as_ref(),
+                                 cSng ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
     }
-    Value out = Value::matrix(xEff.dims().rows(), xEff.dims().cols(), ValueType::DOUBLE, mr);
-    if (n > 0u) (void)stem::comm::genqam_mod_real(syms.as_ref(), c.viewDouble(scratch), {out.doubleDataMut(), n});
-    return out;
+    keel::Array<keel::f64> rbuf(n, 0.0, scratch.allocator());
+    if (n > 0u) keel::discard(stem::comm::genqam_mod_real(syms.as_ref(), c.viewDouble(scratch), rbuf.as_mut_ref()));
+    return Value::fromBuffer(xEff.dims(), rbuf.as_ref(),
+                             cSng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
 Value genqamdemod(const Value &y, const Value &constellation, keel::ArrayRef<Value> opts,
                   keel::Allocator *mr)
 {
-    bool bitOutput = false;
-    bool unitPower = false;
-    if (!opts.empty()) {
-        argcheck::ArgParser parser(opts, "genqamdemod", 3u);
-        parser.forEachRawNvPair([&](keel::StringRef rawKey, const Value &val) {
-            const keel::String key = detail::toLowerAscii(rawKey);
-            if (key == "outputtype") {
-                const keel::String v = detail::toLowerAscii(val.toString());
-                if (v == "bit") bitOutput = true;
-                else if (v == "integer") bitOutput = false;
-                else throw Error("genqamdemod: OutputType must be 'integer' or 'bit'",
-                                 0, 0, "genqamdemod", "", "numkit:genqamdemod:BadOutputType");
-            } else if (key == "unitaveragepower") {
-                unitPower = val.toScalar() != 0.0;
-            } else if (key != "noisevariance" && key != "plotconstellation") {
-                throw Error(keel::format("genqamdemod: unknown option '{}'", rawKey),
-                            0, 0, "genqamdemod", "", "numkit:genqamdemod:BadOption");
-            }
-        }, "numkit:genqamdemod:BadNV");
-    }
+    detail::DemodNvOpts nvOpts;
+    detail::parseDemodNv(opts, "genqamdemod", true, nvOpts);
 
-    Value c = unitPower ? scaleConstellationUnitPower(constellation, "genqamdemod", mr) : constellation;
+    Value c = nvOpts.unitAvgPower ? scaleConstellationUnitPower(constellation, "genqamdemod", mr) : constellation;
     if (c.numel() == 0u)
         throw Error("genqamdemod: constellation must be non-empty", 0, 0, "genqamdemod", "", "numkit:genqamdemod:EmptyConst");
-
-    const keel::usize n = y.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> idx(n, 0, scratch.allocator());
-    if (n > 0u) (void)stem::comm::genqam_demod(y.viewComplex(scratch), c.viewComplex(scratch), idx.as_mut_ref());
-
-    Value syms = numkit::fromBufferDouble(y.dims(), idx.as_ref(), mr);
-    return bitOutput ? unpackBits2D(syms, bitsPerSymbolPow2(c.numel(), "genqamdemod"), "genqamdemod", mr) : syms;
+    return detail::demodConstellation(y, c.viewComplex(scratch), nvOpts, "genqamdemod", mr);
 }
 
 Value apskmod(const Value &x, const Value &m, const Value &radii, keel::ArrayRef<Value> opts,
               keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto mD = m.viewDouble(scratch);
-    keel::Array<keel::usize> rings(mD.size(), 0u, scratch.allocator());
-    const auto totRes = stem::comm::apsk_validate_ring_sizes(mD, rings.as_mut_ref());
-    if (!totRes.is_ok())
-        throw Error("apskmod: M must contain positive integers >= 1", 0, 0, "apskmod", "", "numkit:apskmod:BadM");
+    detail::ModNvOpts nvOpts;
+    const auto cset = buildApskConstellation(m, radii, opts, "apskmod", true, &nvOpts, nullptr, scratch, mr);
 
-    Value po, mp;
-    bool bitMode = false;
-    parseApskTail(opts, rings.as_ref(), *totRes, "apskmod", true, po, mp, bitMode, mr);
+    Value xEff = nvOpts.bitInput
+        ? detail::packBits2D(x, detail::bitsPerSymbolPow2(cset.size(), "apskmod"), "apskmod", mr)
+        : x;
+    if ((!xEff.isNumeric() && !xEff.isLogical()) || xEff.isComplex())
+        throw Error("apskmod: input must be real numeric", 0, 0, "apskmod", "", "numkit:apskmod:InputType");
 
-    keel::Array<keel::usize> mVec(scratch.allocator());
-    keel::Array<keel::f64> rVec(scratch.allocator()), pVec(scratch.allocator());
-    keel::Array<keel::i32> mapVec(scratch.allocator());
-    keel::usize nTot = 0u;
-    prepareApskParams(m, radii, po, mp, "apskmod", scratch, mVec, rVec, pVec, mapVec, nTot);
-
-    Value xEff = bitMode ? packBits2D(x, bitsPerSymbolPow2(nTot, "apskmod"), "apskmod", mr) : x;
     const keel::usize nx = xEff.numel();
     keel::Array<keel::i32> syms(nx, 0, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::check_and_convert_symbols(xEff.viewDouble(scratch), keel::as<keel::i32>(nTot), syms.as_mut_ref()),
+        stem::comm::check_and_convert_symbols(xEff.viewDouble(scratch), keel::as<keel::i32>(cset.size()), syms.as_mut_ref()),
         "apskmod", "numkit:apskmod:OutOfRange", "apskmod: input index out of range [0, sum(M)-1]");
 
-    Value out = Value::matrix(xEff.dims().rows(), xEff.dims().cols(), ValueType::COMPLEX, mr);
-    detail::throwIfErr(
-        stem::comm::apsk_mod(syms.as_ref(), mVec.as_ref(), rVec.as_ref(), pVec.as_ref(), mapVec.as_ref(),
-                             {out.complexDataMut(), nx}, scratch.allocator()),
-        "apskmod", "numkit:apskmod:InvalidConstellation", "apskmod: invalid APSK constellation parameters");
-    return out;
+    keel::Array<keel::c64> cbuf(nx, keel::c64(0.0, 0.0), scratch.allocator());
+    if (nx > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), cset.as_ref(), cbuf.as_mut_ref()));
+    const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
+    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value apskdemod(const Value &y, const Value &m, const Value &radii, keel::ArrayRef<Value> opts,
                 keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto mD = m.viewDouble(scratch);
-    keel::Array<keel::usize> rings(mD.size(), 0u, scratch.allocator());
-    const auto totRes = stem::comm::apsk_validate_ring_sizes(mD, rings.as_mut_ref());
-    if (!totRes.is_ok())
-        throw Error("apskdemod: M must contain positive integers >= 1", 0, 0, "apskdemod", "", "numkit:apskdemod:BadM");
-
-    Value po, mp;
-    bool bitMode = false;
-    parseApskTail(opts, rings.as_ref(), *totRes, "apskdemod", false, po, mp, bitMode, mr);
-
-    keel::Array<keel::usize> mVec(scratch.allocator());
-    keel::Array<keel::f64> rVec(scratch.allocator()), pVec(scratch.allocator());
-    keel::Array<keel::i32> mapVec(scratch.allocator());
-    keel::usize nTot = 0u;
-    prepareApskParams(m, radii, po, mp, "apskdemod", scratch, mVec, rVec, pVec, mapVec, nTot);
-
-    const keel::usize ny = y.numel();
-    keel::Array<keel::i32> syms(ny, 0, scratch.allocator());
-    detail::throwIfErr(
-        stem::comm::apsk_demod(y.viewComplex(scratch), mVec.as_ref(), rVec.as_ref(), pVec.as_ref(), mapVec.as_ref(),
-                               syms.as_mut_ref(), scratch.allocator()),
-        "apskdemod", "numkit:apskdemod:InvalidConstellation", "apskdemod: invalid APSK constellation parameters");
-
-    Value symsVal = numkit::fromBufferDouble(y.dims(), syms.as_ref(), mr);
-    return bitMode ? unpackBits2D(symsVal, bitsPerSymbolPow2(nTot, "apskdemod"), "apskdemod", mr) : symsVal;
+    detail::DemodNvOpts nvOpts;
+    const auto cset = buildApskConstellation(m, radii, opts, "apskdemod", false, nullptr, &nvOpts, scratch, mr);
+    return detail::demodConstellation(y, cset.as_ref(), nvOpts, "apskdemod", mr);
 }
 
 Value fskmod(const Value &x, const Value &m, const Value &freqSep, const Value &nsamp,
              const Value &fs, const Value &arg6, const Value &arg7, keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    const keel::f64 sepVal = freqSep.toScalar();
-    const keel::i32 nVal = keel::as<keel::i32>(nsamp.toScalar());
-    const keel::f64 fsVal = !fs.isEmpty() ? fs.toScalar() : 1.0;
-    if (mVal < 2) throw Error("fskmod: M must be >= 2", 0, 0, "fskmod", "", "numkit:fskmod:badM");
-    if (sepVal <= 0.0 || nVal <= 0 || fsVal <= 0.0)
-        throw Error("fskmod: freq_sep / nsamp / fs must be positive", 0, 0, "fskmod", "", "numkit:fskmod:badparam");
+    const keel::i32 mVal = argcheck::expectedInteger(argcheck::expectedReal(m, 2, "M", "fskmod"), 2, "M", "fskmod");
+    const keel::f64 sepVal = argcheck::expectedReal(freqSep, 3, "freq_sep", "fskmod");
+    const keel::i32 nVal = argcheck::expectedPositiveInteger(
+        argcheck::expectedReal(nsamp, 4, "nSamp", "fskmod"), 4, "nSamp", "fskmod");
+    const keel::f64 fsVal = !fs.isEmpty() ? argcheck::expectedReal(fs, 5, "Fs", "fskmod") : 1.0;
+    if (mVal < 2 || !keel::is_finite(sepVal) || sepVal <= 0.0 || !keel::is_finite(fsVal) || fsVal <= 0.0)
+        throw Error("fskmod: invalid M, freq_sep, or Fs", 0, 0, "fskmod", "", "numkit:fskmod:badparam");
 
     keel::String cont("cont");
-    keel::String ord("gray");
+    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
     auto absorb = [&](const Value &v) {
-        if (!v.isText()) return;
+        if (v.isUnset() || v.isEmpty()) return;
+        if (!v.isText())
+            throw Error("fskmod: invalid option argument", 0, 0, "fskmod", "", "numkit:fskmod:badopt");
         const keel::String s = v.toString();
-        if (s == "gray" || s == "bin") ord = s.clone();
-        else if (s == "cont" || s == "discont") cont = s.clone();
+        if (s.equals_ignore_ascii_case("cont") || s.equals_ignore_ascii_case("discont")) cont = s.clone();
+        else ord = detail::parseSymbolOrderStrict(s, "fskmod");
     };
     absorb(arg6);
     absorb(arg7);
 
-    const keel::usize nSym = x.numel();
-    const keel::usize nOut = nSym * keel::as<keel::usize>(nVal);
-    Value out = Value::matrix(nOut, 1, ValueType::COMPLEX, mr);
-    if (nOut == 0u) return out;
+    if ((!x.isNumeric() && !x.isLogical()) || x.isComplex())
+        throw Error("fskmod: input must be real numeric", 0, 0, "fskmod", "", "numkit:fskmod:InputType");
+    const auto &d = x.dims();
+    const bool rowVec = (d.rows() == 1u && d.cols() > 1u);
+    const keel::usize h = rowVec ? d.cols() : d.rows();
+    const keel::usize w = rowVec ? 1u : d.cols();
+    const keel::usize ns = keel::as<keel::usize>(nVal);
+    const keel::usize hOut = h * ns;
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto syms = detail::toInt32Scratch(x, scratch);
-    (void)stem::comm::fsk_mod(syms.as_ref(), mVal, sepVal, nVal, fsVal, cont == "cont",
-                              detail::parseSymbolOrder(ord), {out.complexDataMut(), nOut});
+    keel::Array<keel::i32> syms(x.numel(), 0, scratch.allocator());
+    detail::throwIfErr(
+        stem::comm::check_and_convert_symbols(x.viewDouble(scratch), mVal, syms.as_mut_ref()),
+        "fskmod", "numkit:fskmod:OutOfRange", "fskmod: symbols must be integers in [0, M-1]");
+
+    Value out = rowVec ? Value::matrix(1u, hOut, ValueType::COMPLEX, mr)
+                       : Value::matrix(hOut, w, ValueType::COMPLEX, mr);
+    detail::throwIfErr(
+        stem::comm::fsk_mod_2d(
+            keel::MatRef<keel::i32>(syms.as_ref(), h, w), mVal, sepVal, nVal, fsVal,
+            cont.equals_ignore_ascii_case("cont"), ord,
+            keel::MutMatRef<keel::c64>({out.complexDataMut(), hOut * w}, hOut, w)),
+        "fskmod", "numkit:fskmod:Nyquist", "fskmod: invalid frequency separation (exceeds Nyquist)");
     return out;
 }
 
 Value fskdemod(const Value &y, const Value &m, const Value &freqSep, const Value &nsamp,
                const Value &fs, const Value &symbolOrder, keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    const keel::f64 sepVal = freqSep.toScalar();
-    const keel::i32 nVal = keel::as<keel::i32>(nsamp.toScalar());
-    const keel::f64 fsVal = !fs.isEmpty() ? fs.toScalar() : 1.0;
-    if (mVal < 2) throw Error("fskdemod: M must be >= 2", 0, 0, "fskdemod", "", "numkit:fskdemod:badM");
-    if (sepVal <= 0.0 || nVal <= 0 || fsVal <= 0.0)
-        throw Error("fskdemod: freq_sep / nsamp / fs must be positive", 0, 0, "fskdemod", "", "numkit:fskdemod:badparam");
+    const keel::i32 mVal = argcheck::expectedInteger(argcheck::expectedReal(m, 2, "M", "fskdemod"), 2, "M", "fskdemod");
+    const keel::f64 sepVal = argcheck::expectedReal(freqSep, 3, "freq_sep", "fskdemod");
+    const keel::i32 nVal = argcheck::expectedPositiveInteger(
+        argcheck::expectedReal(nsamp, 4, "nSamp", "fskdemod"), 4, "nSamp", "fskdemod");
+    const keel::f64 fsVal = !fs.isEmpty() ? argcheck::expectedReal(fs, 5, "Fs", "fskdemod") : 1.0;
+    if (mVal < 2 || !keel::is_finite(sepVal) || sepVal <= 0.0 || !keel::is_finite(fsVal) || fsVal <= 0.0)
+        throw Error("fskdemod: invalid M, freq_sep, or Fs", 0, 0, "fskdemod", "", "numkit:fskdemod:badparam");
 
-    const keel::String ord = symbolOrder.isText() ? symbolOrder.toString() : keel::String("gray");
-    const keel::usize nSym = y.numel() / keel::as<keel::usize>(nVal);
-    Value out = Value::matrix(nSym, 1, ValueType::DOUBLE, mr);
-    if (nSym == 0u) return out;
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> syms(nSym, 0, scratch.allocator());
-    (void)stem::comm::fsk_demod(y.viewComplex(scratch), mVal, sepVal, nVal, fsVal,
-                                detail::parseSymbolOrder(ord), syms.as_mut_ref(), scratch.allocator());
-    keel::vmath::convert(syms.as_ref(), keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nSym));
-    return out;
-}
+    const stem::comm::SymbolOrder ord = (!symbolOrder.isUnset() && !symbolOrder.isEmpty())
+        ? detail::parseSymbolOrderStrict(symbolOrder.toString(), "fskdemod")
+        : stem::comm::SymbolOrder::Binary;
 
-Value ofdmmod(const Value &x, const Value &nfft, const Value &cplen,
-              const Value &, const Value &, const Value &, const Value &, const Value &,
-              keel::Allocator *mr)
-{
-    const keel::i32 nfftVal = keel::as<keel::i32>(nfft.toScalar());
-    const keel::i32 cpVal = keel::as<keel::i32>(cplen.toScalar());
-    if (nfftVal <= 0 || cpVal < 0)
-        throw Error("ofdmmod: bad nfft / cplen", 0, 0, "ofdmmod", "", "numkit:ofdmmod:badparam");
-    if (keel::as<keel::i32>(x.dims().rows()) != nfftVal)
-        throw Error("ofdmmod: in must have nfft rows", 0, 0, "ofdmmod", "", "numkit:ofdmmod:size");
-    const keel::usize nfftU = keel::as<keel::usize>(nfftVal);
-    const keel::usize cpU = keel::as<keel::usize>(cpVal);
-    const keel::usize nSym = x.dims().cols();
-    const keel::usize nOut = (nfftU + cpU) * nSym;
-    Value out = Value::matrix(nOut, 1, ValueType::COMPLEX, mr);
-    if (nSym == 0u) return out;
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::comm::ofdm_mod(x.viewMatComplex(scratch), cpU, {out.complexDataMut(), nOut}, scratch.allocator());
-    return out;
-}
+    const auto &d = y.dims();
+    const bool rowVec = (d.rows() == 1u && d.cols() > 1u);
+    const keel::usize h = rowVec ? d.cols() : d.rows();
+    const keel::usize w = rowVec ? 1u : d.cols();
+    const keel::usize ns = keel::as<keel::usize>(nVal);
+    if ((h % ns) != 0u)
+        throw Error("fskdemod: signal length must be a multiple of nSamp",
+                    0, 0, "fskdemod", "", "numkit:fskdemod:size");
+    const keel::usize nSym = h / ns;
 
-Value ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Value &symOffset,
-                const Value &, const Value &, const Value &, const Value &,
-                keel::Allocator *mr)
-{
-    const keel::i32 nfftVal = keel::as<keel::i32>(nfft.toScalar());
-    const keel::i32 cpVal = keel::as<keel::i32>(cplen.toScalar());
-    if (nfftVal <= 0 || cpVal < 0)
-        throw Error("ofdmdemod: bad nfft / cplen", 0, 0, "ofdmdemod", "", "numkit:ofdmdemod:badparam");
-    const keel::usize nfftU = keel::as<keel::usize>(nfftVal);
-    const keel::usize cpU = keel::as<keel::usize>(cpVal);
-    const keel::usize perSym = nfftU + cpU;
-    if (y.numel() % perSym != 0u)
-        throw Error("ofdmdemod: input length must be a multiple of (nfft + cplen)", 0, 0, "ofdmdemod", "", "numkit:ofdmdemod:size");
-    keel::i32 symOffVal = !symOffset.isEmpty() ? keel::as<keel::i32>(symOffset.toScalar()) : cpVal;
-    if (symOffVal < 0 || symOffVal > cpVal) symOffVal = cpVal;
-    const keel::usize nSym = y.numel() / perSym;
-    Value out = Value::matrix(nfftU, nSym, ValueType::COMPLEX, mr);
-    if (nSym == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::comm::ofdm_demod(
-        y.viewComplex(scratch), cpU, keel::as<keel::usize>(symOffVal),
-        keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(out.complexDataMut(), nfftU * nSym), nfftU, nSym),
-        scratch.allocator());
-    return out;
+    keel::Array<keel::i32> syms(nSym * w, 0, scratch.allocator());
+    detail::throwIfErr(
+        stem::comm::fsk_demod_2d(
+            keel::MatRef<keel::c64>(y.viewComplex(scratch), h, w), mVal, sepVal, nVal, fsVal, ord,
+            keel::MutMatRef<keel::i32>(syms.as_mut_ref(), nSym, w), scratch.allocator()),
+        "fskdemod", "numkit:fskdemod:Nyquist", "fskdemod: invalid frequency separation (exceeds Nyquist)");
+    return Value::fromBuffer(rowVec ? Dims(1u, nSym) : Dims(nSym, w), syms.as_ref(), ValueType::DOUBLE, mr);
 }
 
 } // namespace numkit::comm

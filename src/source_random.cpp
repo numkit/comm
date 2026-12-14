@@ -23,8 +23,8 @@ bool parseStateOpt(const Value &stateVal, const char *fn, keel::u32 &stateOut)
 Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, const Value &stateVal,
               sys::RngContext *rng, keel::Allocator *mr)
 {
-    const keel::usize m = !mVal.isEmpty() ? argcheck::arrayDim(mVal, "randsrc") : 1u;
-    const keel::usize n = !nVal.isEmpty() ? argcheck::arrayDim(nVal, "randsrc") : m;
+    const keel::usize m = !mVal.isEmpty() ? detail::nonNegInt(mVal, 1, "m", "randsrc") : 1u;
+    const keel::usize n = !nVal.isEmpty() ? detail::nonNegInt(nVal, 2, "n", "randsrc") : m;
     keel::u32 state = 0u;
     const bool haveState = parseStateOpt(stateVal, "randsrc", state);
 
@@ -66,11 +66,11 @@ Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, co
 
     if (isCplx) {
         Value out = Value::matrix(m, n, ValueType::COMPLEX, mr);
-        if (total > 0u) (void)stem::comm::sample_cdf_complex(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.complexDataMut(), total});
+        if (total > 0u) keel::discard(stem::comm::sample_cdf_complex(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.complexDataMut(), total}));
         return out;
     }
     Value out = Value::matrix(m, n, ValueType::DOUBLE, mr);
-    if (total > 0u) (void)stem::comm::sample_cdf_real(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.doubleDataMut(), total});
+    if (total > 0u) keel::discard(stem::comm::sample_cdf_real(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.doubleDataMut(), total}));
     return out;
 }
 
@@ -117,9 +117,9 @@ Value randerr(const Value &mVal, const Value &nVal, const Value &errSpecVal, con
     if (haveState) sys::RngContext::fillRes53Seeded(state, uniforms.as_mut_ref());
     else detail::resolveRng(rng).fillRes53(uniforms.as_mut_ref());
 
-    (void)stem::comm::fill_randerr_from_uniforms(
+    keel::discard(stem::comm::fill_randerr_from_uniforms(
         counts.as_ref(), cdf.as_ref(), uniforms.as_ref(),
-        keel::MutMatRef<keel::f64>({out.doubleDataMut(), m * n}, m, n), scratch.allocator());
+        keel::MutMatRef<keel::f64>({out.doubleDataMut(), m * n}, m, n), scratch.allocator()));
     return out;
 }
 

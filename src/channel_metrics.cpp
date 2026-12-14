@@ -11,79 +11,190 @@ namespace {
 
 bool isSnrModeName(keel::StringRef m) noexcept
 {
-    return m == "ebno" || m == "esno" || m == "snr";
+    return m == "ebno" || m == "esno" || m == "snr" || m == "snrsc";
 }
 
-stem::comm::SnrMode toSnrMode(keel::StringRef m) noexcept
+stem::comm::SnrModeEx toSnrMode(keel::StringRef m) noexcept
 {
-    if (m == "ebno") return stem::comm::SnrMode::EbNo;
-    if (m == "esno") return stem::comm::SnrMode::EsNo;
-    return stem::comm::SnrMode::Snr;
+    if (m == "ebno") return stem::comm::SnrModeEx::EbNo;
+    if (m == "esno") return stem::comm::SnrModeEx::EsNo;
+    if (m == "snrsc") return stem::comm::SnrModeEx::SnrSc;
+    return stem::comm::SnrModeEx::Snr;
+}
+
+bool parseBoolFlag(const Value &v, const char *posFlag, const char *negFlag,
+                   const char *fn, const char *msg)
+{
+    if (!v.isText()) throw Error(msg, 0, 0, fn, "", keel::format("numkit:{}:flag", fn));
+    const keel::String low = detail::toLowerAscii(v.toString());
+    if (low == posFlag) return true;
+    if (low == negFlag) return false;
+    throw Error(msg, 0, 0, fn, "", keel::format("numkit:{}:flag", fn));
 }
 
 } // namespace
 
 Value qfunc(const Value &x, keel::Allocator *mr)
 {
+    if (!x.isNumeric() || x.isComplex())
+        throw Error("qfunc: input must be a real numeric array", 0, 0, "qfunc", "", "numkit:qfunc:real");
+    const ValueType outTy = detail::isSinglePrecision(x) ? ValueType::SINGLE : ValueType::DOUBLE;
     const keel::usize n = x.numel();
-    if (n == 0u) return Value::like(x, ValueType::DOUBLE, mr);
-    if (x.isScalar()) return Value::scalar(stem::comm::qfunc(x.toScalar()), mr);
+    if (n == 0u) return Value::like(x, outTy, mr);
     Value out = Value::like(x, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::comm::qfunc_array(x.viewDouble(scratch), {out.doubleDataMut(), n});
-    return out;
+    if (x.isScalar()) {
+        out.doubleDataMut()[0] = stem::comm::qfunc(x.toScalar());
+    } else {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::discard(stem::comm::qfunc_array(x.viewDouble(scratch), {out.doubleDataMut(), n}));
+    }
+    return (outTy == ValueType::SINGLE) ? detail::castOutputDataType(out, ValueType::SINGLE, mr) : out;
 }
 
 Value qfuncinv(const Value &y, keel::Allocator *mr)
 {
-    return unaryDouble(y, [](keel::f64 v) {
+    if (!y.isNumeric() || y.isComplex())
+        throw Error("qfuncinv: input must be a real numeric array", 0, 0, "qfuncinv", "", "numkit:qfuncinv:real");
+    Value out = unaryDouble(y, [](keel::f64 v) {
+        if (v == 0.0) return keel::Limits<keel::f64>::infinity();
+        if (v == 1.0) return -keel::Limits<keel::f64>::infinity();
         if (!(v > 0.0 && v < 1.0)) return keel::Limits<keel::f64>::quiet_nan();
         return keel::sqrt(2.0) * stem::specfun::erfcinv(2.0 * v);
     }, mr);
+    return detail::isSinglePrecision(y) ? detail::castOutputDataType(out, ValueType::SINGLE, mr) : out;
 }
 
 Value marcumq(const Value &a, const Value &b, const Value &m, keel::Allocator *mr)
 {
-    const keel::i32 mVal = !m.isEmpty() ? keel::max(1, keel::as<keel::i32>(m.toScalar())) : 1;
+    if (!a.isNumeric() || a.isComplex() || !b.isNumeric() || b.isComplex())
+        throw Error("marcumq: a and b must be real numeric arrays", 0, 0, "marcumq", "", "numkit:marcumq:real");
+    const keel::i32 mVal = !m.isEmpty()
+        ? argcheck::expectedPositiveInteger(argcheck::expectedReal(m, 3, "m", "marcumq"), 3, "m", "marcumq")
+        : 1;
     return elementwiseDouble(a, b, [mVal](keel::f64 av, keel::f64 bv) {
+        if (!keel::is_nan(av) && av < 0.0)
+            throw Error("marcumq: a must be non-negative", 0, 0, "marcumq", "", "numkit:marcumq:negA");
+        if (!keel::is_nan(bv) && bv < 0.0)
+            throw Error("marcumq: b must be non-negative", 0, 0, "marcumq", "", "numkit:marcumq:negB");
         return stem::specfun::marcumq(av, bv, mVal);
     }, mr);
 }
 
-Value berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::ArrayRef<Value>,
-              keel::Allocator *mr)
+void berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::ArrayRef<Value> opts,
+             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    const keel::String modStr = modType.isText() ? modType.toString() : keel::String();
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    stem::comm::AwgnMod awgnMod = stem::comm::AwgnMod::Psk;
-    bool valid = true;
-    if (modStr == "psk") awgnMod = stem::comm::AwgnMod::Psk;
-    else if (modStr == "qam") awgnMod = stem::comm::AwgnMod::Qam;
-    else if (modStr == "pam") awgnMod = stem::comm::AwgnMod::Pam;
-    else if (modStr == "fsk") awgnMod = stem::comm::AwgnMod::Fsk;
-    else if (modStr == "dpsk") awgnMod = stem::comm::AwgnMod::Dpsk;
-    else valid = false;
+    if (!ebNo.isNumeric() || ebNo.isComplex())
+        throw Error("berawgn: EbNo must be a real numeric array", 0, 0, "berawgn", "", "numkit:berawgn:ebno");
+    if (!modType.isText())
+        throw Error("berawgn: modtype must be a modulation type string", 0, 0, "berawgn", "", "numkit:berawgn:modtype");
 
-    const keel::usize n = ebNo.numel();
-    Value out = Value::like(ebNo, ValueType::DOUBLE, mr);
-    if (n == 0u) return out;
-    if (!valid) {
-        keel::fill_n(out.doubleDataMut(), n, keel::Limits<keel::f64>::quiet_nan());
-        return out;
+    const keel::String modStr = detail::toLowerAscii(modType.toString());
+    stem::comm::AwgnModEx modEx = stem::comm::AwgnModEx::Psk;
+    keel::i32 mVal = 0;
+    bool diffOrNoncoh = false;
+    keel::f64 modIndex = 0.5;
+    keel::i32 kMin = 1;
+
+    auto requirePow2M = [&](keel::i32 minM) -> keel::i32 {
+        if (m.isEmpty() || !m.isNumeric())
+            throw Error("berawgn: modulation order M must be a power of 2", 0, 0, "berawgn", "", "numkit:berawgn:M");
+        const keel::i32 mv = argcheck::expectedPositiveInteger(
+            argcheck::expectedReal(m, 3, "M", "berawgn"), 3, "M", "berawgn");
+        if (mv < minM || !keel::is_power_of_two(keel::as<keel::u64>(mv)))
+            throw Error("berawgn: modulation order M must be a power of 2", 0, 0, "berawgn", "", "numkit:berawgn:M");
+        return mv;
+    };
+
+    if (modStr == "psk") {
+        modEx = stem::comm::AwgnModEx::Psk;
+        mVal = requirePow2M(2);
+        if (opts.size() != 1u)
+            throw Error("berawgn: PSK requires data encoding ('diff' or 'nondiff')",
+                        0, 0, "berawgn", "", "numkit:berawgn:pskOpt");
+        diffOrNoncoh = parseBoolFlag(opts[0], "diff", "nondiff", "berawgn",
+                                     "berawgn: PSK data encoding must be 'diff' or 'nondiff'");
+    } else if (modStr == "oqpsk") {
+        modEx = stem::comm::AwgnModEx::Oqpsk;
+        mVal = 4;
+        if (!opts.empty())
+            throw Error("berawgn: too many arguments for OQPSK", 0, 0, "berawgn", "", "numkit:berawgn:nargin");
+        if (!m.isEmpty())
+            diffOrNoncoh = parseBoolFlag(m, "diff", "nondiff", "berawgn",
+                                         "berawgn: OQPSK data encoding must be 'diff' or 'nondiff'");
+    } else if (modStr == "msk") {
+        modEx = stem::comm::AwgnModEx::Msk;
+        mVal = 2;
+        if (!opts.empty())
+            throw Error("berawgn: too many arguments for MSK", 0, 0, "berawgn", "", "numkit:berawgn:nargin");
+        if (!m.isEmpty())
+            diffOrNoncoh = parseBoolFlag(m, "off", "on", "berawgn",
+                                         "berawgn: MSK precoding must be 'on' or 'off'");
+    } else if (modStr == "qam") {
+        modEx = stem::comm::AwgnModEx::Qam;
+        mVal = requirePow2M(4);
+        if (!opts.empty())
+            throw Error("berawgn: unexpected trailing arguments for QAM", 0, 0, "berawgn", "", "numkit:berawgn:nargin");
+    } else if (modStr == "pam") {
+        modEx = stem::comm::AwgnModEx::Pam;
+        mVal = requirePow2M(2);
+        if (!opts.empty())
+            throw Error("berawgn: unexpected trailing arguments for PAM", 0, 0, "berawgn", "", "numkit:berawgn:nargin");
+    } else if (modStr == "dpsk") {
+        modEx = stem::comm::AwgnModEx::Dpsk;
+        mVal = requirePow2M(2);
+        if (!opts.empty())
+            throw Error("berawgn: unexpected trailing arguments for DPSK", 0, 0, "berawgn", "", "numkit:berawgn:nargin");
+    } else if (modStr == "fsk") {
+        modEx = stem::comm::AwgnModEx::Fsk;
+        mVal = requirePow2M(2);
+        if (opts.size() != 1u)
+            throw Error("berawgn: FSK requires coherence flag ('coherent' or 'noncoherent')",
+                        0, 0, "berawgn", "", "numkit:berawgn:fskOpt");
+        diffOrNoncoh = parseBoolFlag(opts[0], "noncoherent", "coherent", "berawgn",
+                                     "berawgn: FSK coherence must be 'coherent' or 'noncoherent'");
+    } else if (modStr == "cpfsk") {
+        modEx = stem::comm::AwgnModEx::Cpfsk;
+        mVal = requirePow2M(2);
+        if (opts.empty() || opts.size() > 2u)
+            throw Error("berawgn: CPFSK requires modindex [and Kmin]", 0, 0, "berawgn", "", "numkit:berawgn:cpfskOpt");
+        modIndex = argcheck::expectedReal(opts[0], 4, "modindex", "berawgn");
+        if (opts.size() >= 2u && !opts[1].isEmpty())
+            kMin = argcheck::expectedPositiveInteger(argcheck::expectedReal(opts[1], 5, "Kmin", "berawgn"), 5, "Kmin", "berawgn");
+    } else {
+        throw Error(keel::format("berawgn: unknown modulation type '{}'", modType.toString()),
+                    0, 0, "berawgn", "", "numkit:berawgn:modtype");
     }
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::comm::ber_awgn_array(ebNo.viewDouble(scratch), awgnMod, mVal, {out.doubleDataMut(), n});
-    return out;
+
+    const ValueType outTy = detail::isSinglePrecision(ebNo) ? ValueType::SINGLE : ValueType::DOUBLE;
+    const keel::usize n = ebNo.numel();
+    Value outBer = Value::like(ebNo, ValueType::DOUBLE, mr);
+    Value outSer = (outs.size() >= 2u) ? Value::like(ebNo, ValueType::DOUBLE, mr) : Value();
+    if (n > 0u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        detail::throwIfErr(
+            stem::comm::ber_awgn_ex_array(
+                ebNo.viewDouble(scratch), modEx, mVal, diffOrNoncoh, modIndex, kMin,
+                {outBer.doubleDataMut(), n},
+                outs.size() >= 2u ? keel::MutArrayRef<keel::f64>(outSer.doubleDataMut(), n)
+                                  : keel::MutArrayRef<keel::f64>()),
+            "berawgn", "numkit:berawgn:invalid", "berawgn: invalid inputs");
+    }
+    if (!outs.empty()) outs[0] = (outTy == ValueType::SINGLE) ? detail::castOutputDataType(outBer, ValueType::SINGLE, mr) : keel::move(outBer);
+    if (outs.size() >= 2u) outs[1] = (outTy == ValueType::SINGLE) ? detail::castOutputDataType(outSer, ValueType::SINGLE, mr) : keel::move(outSer);
 }
 
 Value noisebw(const Value &num, const Value &den, const Value &nSamp, const Value &fs,
               keel::Allocator *mr)
 {
-    const keel::i32 nVal = keel::as<keel::i32>(nSamp.toScalar());
-    const keel::f64 fsVal = fs.toScalar();
+    const keel::i32 nVal = argcheck::expectedPositiveInteger(
+        argcheck::expectedReal(nSamp, 3, "Nsamp", "noisebw"), 3, "Nsamp", "noisebw");
+    const keel::f64 fsVal = argcheck::expectedReal(fs, 4, "Fs", "noisebw");
+    if (!keel::is_finite(fsVal) || !(fsVal > 0.0))
+        throw Error("noisebw: Fs must be positive and finite", 0, 0, "noisebw", "", "numkit:noisebw:fs");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto r = stem::comm::noise_bw(num.viewDouble(scratch), den.viewDouble(scratch), nVal, fsVal);
-    return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
+    if (!r.is_ok()) throw Error("noisebw: invalid filter coefficients", 0, 0, "noisebw", "", "numkit:noisebw:filter");
+    return Value::scalar(*r, mr);
 }
 
 void berconfint(const Value &numErrs, const Value &numBits, const Value &level,
@@ -116,13 +227,15 @@ void berconfint(const Value &numErrs, const Value &numBits, const Value &level,
 Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> opts,
                  keel::Allocator *mr)
 {
+    if (!snrIn.isNumeric() || snrIn.isComplex())
+        throw Error("convertSNR: input 1 (snr_in) must be real numeric", 0, 0, "convertSNR", "", "numkit:convertSNR:real");
     if (!inMode.isText())
-        throw Error("convertSNR: input 2 (inputmode) must be a string ('ebno', 'esno', or 'snr')",
+        throw Error("convertSNR: input 2 (inputmode) must be 'ebno', 'esno', 'snr', or 'snrsc'",
                     0, 0, "convertSNR", "", "numkit:convertSNR:badInputMode");
     const keel::String rawIn = inMode.toString();
     const keel::String inLow = detail::toLowerAscii(rawIn);
     if (!isSnrModeName(inLow))
-        throw Error(keel::format("convertSNR: input 2 (inputmode) must be 'ebno', 'esno', or 'snr' (got '{}')", rawIn),
+        throw Error(keel::format("convertSNR: input 2 (inputmode) must be 'ebno', 'esno', 'snr', or 'snrsc' (got '{}')", rawIn),
                     0, 0, "convertSNR", "", "numkit:convertSNR:badInputMode");
 
     keel::String outLow("snr");
@@ -136,7 +249,7 @@ Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> 
             nvSlice = opts.slice(1u);
             nvStartPos = 3u;
         } else if (opts.size() == 1u) {
-            throw Error(keel::format("convertSNR: input 3 (outputmode) must be 'ebno', 'esno', or 'snr' (got '{}')", rawCand),
+            throw Error(keel::format("convertSNR: input 3 (outputmode) must be 'ebno', 'esno', 'snr', or 'snrsc' (got '{}')", rawCand),
                         0, 0, "convertSNR", "", "numkit:convertSNR:badOutputMode");
         }
     }
@@ -145,18 +258,32 @@ Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> 
         throw Error("convertSNR: Name-Value arguments must occur in pairs",
                     0, 0, "convertSNR", "", "numkit:convertSNR:unpairedNameValue");
 
-    keel::i32 k = 1;
+    keel::f64 bps = 1.0;
+    keel::f64 codingRate = 1.0;
+    keel::f64 sps = 1.0;
+    keel::f64 nFft = 1.0;
+    keel::f64 nAct = 1.0;
+    bool isRealSig = false;
     if (!nvSlice.empty()) {
         argcheck::ArgParser parser(nvSlice, "convertSNR", nvStartPos + 1u);
         parser.forEachRawNvPair([&](keel::StringRef rawKey, const Value &val, keel::usize, keel::usize valPos) {
             const keel::String key = detail::toLowerAscii(rawKey);
+            const keel::i32 p = keel::as<keel::i32>(valPos);
             if (key == "bitspersymbol") {
-                k = argcheck::expectedPositiveInteger(
-                    argcheck::expectedReal(val, keel::as<keel::i32>(valPos), "BitsPerSymbol", "convertSNR"),
-                    keel::as<keel::i32>(valPos), "BitsPerSymbol", "convertSNR");
-            } else if (key == "codingrate" || key == "samplespersymbol" ||
-                       key == "bandwidth" || key == "symbolrate") {
-                (void)argcheck::expectedReal(val, keel::as<keel::i32>(valPos), rawKey, "convertSNR");
+                bps = argcheck::expectedReal(val, p, "BitsPerSymbol", "convertSNR");
+            } else if (key == "codingrate") {
+                codingRate = argcheck::expectedReal(val, p, "CodingRate", "convertSNR");
+            } else if (key == "samplespersymbol") {
+                sps = argcheck::expectedReal(val, p, "SamplesPerSymbol", "convertSNR");
+            } else if (key == "fftlength") {
+                nFft = argcheck::expectedReal(val, p, "FFTLength", "convertSNR");
+            } else if (key == "numactivesubcarriers") {
+                nAct = argcheck::expectedReal(val, p, "NumActiveSubcarriers", "convertSNR");
+            } else if (key == "signaltype") {
+                isRealSig = parseBoolFlag(val, "real", "complex", "convertSNR",
+                                          "convertSNR: SignalType must be 'real' or 'complex'");
+            } else if (key == "bandwidth" || key == "symbolrate") {
+                keel::discard(argcheck::expectedReal(val, p, rawKey, "convertSNR"));
             } else {
                 throw Error(keel::format("convertSNR: unknown parameter '{}'", rawKey),
                             0, 0, "convertSNR", "", "numkit:convertSNR:badParamName");
@@ -165,13 +292,18 @@ Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> 
     }
 
     if (inLow == outLow) return snrIn;
+    const ValueType outTy = detail::isSinglePrecision(snrIn) ? ValueType::SINGLE : ValueType::DOUBLE;
     const keel::usize n = snrIn.numel();
     Value out = Value::like(snrIn, ValueType::DOUBLE, mr);
-    if (n == 0u) return out;
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::comm::convert_snr_array(snrIn.viewDouble(scratch), toSnrMode(inLow), toSnrMode(outLow),
-                                        k, {out.doubleDataMut(), n});
-    return out;
+    if (n > 0u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        detail::throwIfErr(
+            stem::comm::convert_snr_ex_array(
+                snrIn.viewDouble(scratch), toSnrMode(inLow), toSnrMode(outLow),
+                bps, codingRate, sps, nFft, nAct, isRealSig, {out.doubleDataMut(), n}),
+            "convertSNR", "numkit:convertSNR:invalidParam", "convertSNR: invalid SNR conversion parameter");
+    }
+    return (outTy == ValueType::SINGLE) ? detail::castOutputDataType(out, ValueType::SINGLE, mr) : out;
 }
 
 } // namespace numkit::comm

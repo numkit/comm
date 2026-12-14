@@ -52,10 +52,10 @@ TEST_F(MskmodTest, AllOnUnitCircle)
 
 TEST_F(MskmodTest, IniPhaseShifts)
 {
-    // ini_phase = pi/4 -> y(1) = cos(pi/4) + i sin(pi/4)
-    eval("y = mskmod([0]', 4, pi/4);");
-    EXPECT_NEAR(evalScalar("real(y(1))"), 0.7071067811865476, 1e-12);
-    EXPECT_NEAR(evalScalar("imag(y(1))"), 0.7071067811865475, 1e-12);
+    // ini_phase = pi/2 -> y(1) = cos(pi/2) + i sin(pi/2)
+    eval("y = mskmod([0]', 4, pi/2);");
+    EXPECT_NEAR(evalScalar("real(y(1))"), 0.0, 1e-12);
+    EXPECT_NEAR(evalScalar("imag(y(1))"), 1.0, 1e-12);
 }
 
 TEST_F(MskmodTest, RowOrientationPreserved)

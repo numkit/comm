@@ -81,12 +81,12 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
         keel::MutMatRef<keel::c64> del(p.delayState.as_mut_ref(), histLen, nc);
         keel::MutMatRef<keel::c64> outMat(outCx.as_mut_ref(), outRows, nc);
         if (p.isRx) {
-            (void)stem::comm::rcos_rx_step(keel::MatRef<keel::c64>(xv, nr, nc), p.taps.as_ref(),
+            keel::discard(stem::comm::rcos_rx_step(keel::MatRef<keel::c64>(xv, nr, nc), p.taps.as_ref(),
                                            keel::as<keel::usize>(keel::max(1, p.decimation)),
-                                           keel::as<keel::usize>(keel::max(0, p.decimationOffset)), del, outMat);
+                                           keel::as<keel::usize>(keel::max(0, p.decimationOffset)), del, outMat));
         } else {
-            (void)stem::comm::rcos_tx_step(keel::MatRef<keel::c64>(xv, nr, nc), p.taps.as_ref(),
-                                           keel::as<keel::usize>(keel::max(1, p.sps)), del, outMat);
+            keel::discard(stem::comm::rcos_tx_step(keel::MatRef<keel::c64>(xv, nr, nc), p.taps.as_ref(),
+                                           keel::as<keel::usize>(keel::max(1, p.sps)), del, outMat));
         }
     }
     if (x.isComplex()) {

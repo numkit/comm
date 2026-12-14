@@ -1,60 +1,151 @@
 // PSK, DPSK, PAM, QAM, modnorm, and MIL-STD-188 QAM builtins.
 
 #include "comm_internal.hpp"
+#include <keel/bits.h>
 #include <numkit/comm.hpp>
 
 namespace numkit::comm {
 
 namespace {
 
-void parsePskArgs(const Value &iniPhase, const Value &symbolOrder,
-                  keel::f64 &phaseOut, stem::comm::SymbolOrder &orderOut)
+bool isModDemodNvKey(keel::StringRef s) noexcept
 {
-    phaseOut = (!iniPhase.isEmpty() && !iniPhase.isText()) ? iniPhase.toScalar() : 0.0;
-    keel::String ordStr("gray");
-    if (symbolOrder.isText()) ordStr = symbolOrder.toString();
-    else if (iniPhase.isText()) ordStr = iniPhase.toString();
-    orderOut = detail::parseSymbolOrder(ordStr);
+    return s.equals_ignore_ascii_case("InputType") ||
+           s.equals_ignore_ascii_case("OutputType") ||
+           s.equals_ignore_ascii_case("OutputDataType") ||
+           s.equals_ignore_ascii_case("NoiseVariance") ||
+           s.equals_ignore_ascii_case("UnitAveragePower") ||
+           s.equals_ignore_ascii_case("PlotConstellation");
 }
 
-void parsePamArgs(const Value &iniPhase, const Value &symbolOrder,
-                  keel::f64 &phaseOut, stem::comm::SymbolOrder &orderOut)
+void parseNvWithLeadPair(const Value &leadKey, const Value &leadVal, keel::ArrayRef<Value> rest,
+                         const char *fn, bool allowUap, bool allowOutDt,
+                         detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts)
 {
-    phaseOut = (!iniPhase.isEmpty() && !iniPhase.isText()) ? iniPhase.toScalar() : 0.0;
-    keel::String ordStr("bin");
-    if (symbolOrder.isText()) ordStr = symbolOrder.toString();
-    else if (iniPhase.isText()) ordStr = iniPhase.toString();
-    orderOut = detail::parseSymbolOrder(ordStr);
+    const Value pair[2] = {leadKey, leadVal};
+    if (modOpts) {
+        detail::parseModNv(keel::ArrayRef<Value>(pair, 2u), fn, allowUap, allowOutDt, *modOpts);
+        detail::parseModNv(rest, fn, allowUap, allowOutDt, *modOpts);
+    } else if (demodOpts) {
+        detail::parseDemodNv(keel::ArrayRef<Value>(pair, 2u), fn, allowUap, *demodOpts);
+        detail::parseDemodNv(rest, fn, allowUap, *demodOpts);
+    }
 }
 
-void parseQamTail(const Value &symbolOrder, keel::ArrayRef<Value> opts,
-                  stem::comm::SymbolOrder &orderOut, bool &unitPower)
+void parseOrderAndNv(const Value &orderArg, keel::ArrayRef<Value> opts,
+                     stem::comm::SymbolOrder defaultOrd, const char *fn,
+                     bool allowUap, bool allowOutDt,
+                     stem::comm::SymbolOrder &ordOut,
+                     detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts)
 {
-    orderOut = stem::comm::SymbolOrder::Gray;
-    unitPower = false;
-    keel::ArrayRef<Value> nvSlice = opts;
-    if (symbolOrder.isText()) {
-        const keel::String s = symbolOrder.toString();
-        if (s.equals_ignore_ascii_case("bin") || s.equals_ignore_ascii_case("gray")) {
-            orderOut = detail::parseSymbolOrder(s);
-        } else if (s.equals_ignore_ascii_case("UnitAveragePower") && !opts.empty()) {
-            unitPower = opts[0].toScalar() != 0.0;
-            nvSlice = opts.slice(1u);
+    ordOut = defaultOrd;
+    if (orderArg.isUnset() || orderArg.isEmpty()) {
+        if (modOpts) detail::parseModNv(opts, fn, allowUap, allowOutDt, *modOpts);
+        else if (demodOpts) detail::parseDemodNv(opts, fn, allowUap, *demodOpts);
+        return;
+    }
+    if (!orderArg.isText())
+        throw Error(keel::format("{}: symbol order must be 'bin' or 'gray'", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:BadSymbolOrder", fn));
+    const keel::String s = orderArg.toString();
+    if (isModDemodNvKey(s)) {
+        if (opts.empty())
+            throw Error(keel::format("{}: missing value for parameter '{}'", fn, s),
+                        0, 0, fn, "", keel::format("numkit:{}:BadNV", fn));
+        parseNvWithLeadPair(orderArg, opts[0], opts.slice(1u), fn, allowUap, allowOutDt, modOpts, demodOpts);
+        return;
+    }
+    ordOut = detail::parseSymbolOrderStrict(s, fn);
+    if (modOpts) detail::parseModNv(opts, fn, allowUap, allowOutDt, *modOpts);
+    else if (demodOpts) detail::parseDemodNv(opts, fn, allowUap, *demodOpts);
+}
+
+void parsePskOrDpskTail(const Value &phaseArg, const Value &orderArg, keel::ArrayRef<Value> opts,
+                        stem::comm::SymbolOrder defaultOrd, const char *fn,
+                        bool allowOutDt, keel::f64 &phaseOut, stem::comm::SymbolOrder &ordOut,
+                        detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts)
+{
+    phaseOut = 0.0;
+    ordOut = defaultOrd;
+    if (phaseArg.isText()) {
+        const keel::String s = phaseArg.toString();
+        if (isModDemodNvKey(s)) {
+            if (orderArg.isUnset())
+                throw Error(keel::format("{}: missing value for parameter '{}'", fn, s),
+                            0, 0, fn, "", keel::format("numkit:{}:BadNV", fn));
+            parseNvWithLeadPair(phaseArg, orderArg, opts, fn, false, allowOutDt, modOpts, demodOpts);
+            return;
         }
+        ordOut = detail::parseSymbolOrderStrict(s, fn);
+        if (!orderArg.isUnset() && !orderArg.isEmpty()) {
+            if (!orderArg.isText() || !isModDemodNvKey(orderArg.toString()) || opts.empty())
+                throw Error(keel::format("{}: unexpected arguments after symbol order", fn),
+                            0, 0, fn, "", keel::format("numkit:{}:BadNV", fn));
+            parseNvWithLeadPair(orderArg, opts[0], opts.slice(1u), fn, false, allowOutDt, modOpts, demodOpts);
+        }
+        return;
     }
-    if (!nvSlice.empty() && (nvSlice.size() % 2u) == 0u) {
-        argcheck::ArgParser p(nvSlice, "qam", 3u);
-        p.forEachRawNvPair([&](keel::StringRef key, const Value &val) {
-            if (key.equals_ignore_ascii_case("UnitAveragePower")) unitPower = val.toScalar() != 0.0;
-        });
+    if (!phaseArg.isUnset() && !phaseArg.isEmpty()) {
+        phaseOut = argcheck::expectedReal(phaseArg, 3, "ini_phase", fn);
+        if (!keel::is_finite(phaseOut))
+            throw Error(keel::format("{}: ini_phase must be finite", fn),
+                        0, 0, fn, "", keel::format("numkit:{}:BadPhase", fn));
     }
+    parseOrderAndNv(orderArg, opts, defaultOrd, fn, false, allowOutDt, ordOut, modOpts, demodOpts);
 }
 
-void checkMinM(keel::i32 mVal, keel::i32 minM, const char *fn)
+keel::i32 parseOrderPow2(const Value &m, keel::i32 minM, bool requirePow2, const char *fn)
 {
-    if (mVal < minM)
-        throw Error(keel::format("{}: M must be >= {}", fn, minM),
+    const keel::i32 mVal = argcheck::expectedInteger(
+        argcheck::expectedReal(m, 2, "M", fn), 2, "M", fn);
+    if (mVal < minM || (requirePow2 && !keel::is_power_of_two(keel::as<keel::u32>(mVal))))
+        throw Error(keel::format("{}: M must be {} {}", fn, requirePow2 ? "a power of 2 >=" : ">=", minM),
                     0, 0, fn, "", keel::format("numkit:{}:badM", fn));
+    return mVal;
+}
+
+keel::Array<keel::i32> checkSymbolsOrThrow(const Value &x, keel::i32 mVal, const char *fn,
+                                           keel::ArenaTemp &scratch)
+{
+    if ((!x.isNumeric() && !x.isLogical()) || x.isComplex())
+        throw Error(keel::format("{}: input symbols must be real numeric", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:InputType", fn));
+    const keel::usize n = x.numel();
+    keel::Array<keel::i32> syms(n, 0, scratch.allocator());
+    detail::throwIfErr(
+        stem::comm::check_and_convert_symbols(x.viewDouble(scratch), mVal, syms.as_mut_ref()),
+        fn, keel::format("numkit:{}:OutOfRange", fn).c_str(),
+        keel::format("{}: input symbols must be integers in [0, M-1]", fn).c_str());
+    return syms;
+}
+
+void parseQamArgs(const Value &symbolOrder, keel::ArrayRef<Value> opts, keel::i32 mVal,
+                  const char *fn, stem::comm::SymbolOrder &ordOut,
+                  keel::Array<keel::i32> &customMapOut, detail::ModNvOpts *modOpts,
+                  detail::DemodNvOpts *demodOpts, keel::ArenaTemp &scratch)
+{
+    ordOut = stem::comm::SymbolOrder::Gray;
+    if (symbolOrder.isUnset() || symbolOrder.isEmpty()) {
+        if (modOpts) detail::parseModNv(opts, fn, true, true, *modOpts);
+        else if (demodOpts) detail::parseDemodNv(opts, fn, true, *demodOpts);
+        return;
+    }
+    if (symbolOrder.isText()) {
+        parseOrderAndNv(symbolOrder, opts, stem::comm::SymbolOrder::Gray, fn, true, true,
+                        ordOut, modOpts, demodOpts);
+        return;
+    }
+    if (!symbolOrder.isNumeric() || symbolOrder.isComplex())
+        throw Error(keel::format("{}: symbolOrder must be 'gray', 'bin', or permutation vector", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:BadSymbolOrder", fn));
+    customMapOut.resize(keel::as<keel::usize>(mVal), 0);
+    if (!stem::comm::validate_permutation_0_to_m(
+            symbolOrder.viewDouble(scratch), keel::as<keel::usize>(mVal),
+            customMapOut.as_mut_ref(), scratch.allocator()))
+        throw Error(keel::format("{}: custom symbol mapping must be a permutation of 0..M-1", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:BadSymbolOrder", fn));
+    if (modOpts) detail::parseModNv(opts, fn, true, true, *modOpts);
+    else if (demodOpts) detail::parseDemodNv(opts, fn, true, *demodOpts);
 }
 
 } // namespace
@@ -63,200 +154,252 @@ Value pskmod(const Value &x, const Value &m, const Value &iniPhase, const Value 
              keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     if (!opts.empty()) argcheck::checkNargin(4u + opts.size(), 2u, 10u, "pskmod");
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 2, "pskmod");
+    const keel::i32 mVal = parseOrderPow2(m, 2, false, "pskmod");
     keel::f64 ini = 0.0;
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
-    parsePskArgs(iniPhase, symbolOrder, ini, ord);
+    detail::ModNvOpts nvOpts;
+    parsePskOrDpskTail(iniPhase, symbolOrder, opts, stem::comm::SymbolOrder::Gray, "pskmod", true,
+                       ini, ord, &nvOpts, nullptr);
 
-    Value out = Value::like(x, ValueType::COMPLEX, mr);
-    const keel::usize n = x.numel();
-    if (n == 0u) return out;
+    Value xEff = nvOpts.bitInput
+        ? detail::packBits2D(x, detail::bitsPerSymbolPow2(keel::as<keel::usize>(mVal), "pskmod"), "pskmod", mr)
+        : x;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto syms = detail::toInt32Scratch(x, scratch);
-    (void)stem::comm::psk_mod(syms.as_ref(), mVal, ini, ord, {out.complexDataMut(), n});
-    return out;
+    const auto syms = checkSymbolsOrThrow(xEff, mVal, "pskmod", scratch);
+    const keel::usize n = xEff.numel();
+    keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
+    if (n > 0u) keel::discard(stem::comm::psk_mod(syms.as_ref(), mVal, ini, ord, cbuf.as_mut_ref()));
+    const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
+    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value pskdemod(const Value &y, const Value &m, const Value &iniPhase, const Value &symbolOrder,
-               keel::ArrayRef<Value>, keel::Allocator *mr)
+               keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 2, "pskdemod");
+    const keel::i32 mVal = parseOrderPow2(m, 2, false, "pskdemod");
     keel::f64 ini = 0.0;
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
-    parsePskArgs(iniPhase, symbolOrder, ini, ord);
+    detail::DemodNvOpts nvOpts;
+    parsePskOrDpskTail(iniPhase, symbolOrder, opts, stem::comm::SymbolOrder::Gray, "pskdemod", true,
+                       ini, ord, nullptr, &nvOpts);
 
-    Value out = Value::like(y, ValueType::DOUBLE, mr);
-    const keel::usize n = y.numel();
-    if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-    (void)stem::comm::psk_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref());
-    keel::vmath::convert(syms.as_ref(), keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
-    return out;
+    keel::Array<keel::c64> cset(keel::as<keel::usize>(mVal), keel::c64(0.0, 0.0), scratch.allocator());
+    keel::discard(stem::comm::psk_constellation(mVal, ini, ord, cset.as_mut_ref()));
+    if (nvOpts.outKind == detail::DemodOutKind::Llr || nvOpts.outKind == detail::DemodOutKind::ApproxLlr)
+        return detail::demodConstellation(y, cset.as_ref(), nvOpts, "pskdemod", mr);
+
+    if (nvOpts.outKind == detail::DemodOutKind::Integer) {
+        const keel::usize n = y.numel();
+        keel::Array<keel::i32> syms(n, 0, scratch.allocator());
+        if (n > 0u) keel::discard(stem::comm::psk_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref()));
+        ValueType ty = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
+        if (nvOpts.hasOutType && !nvOpts.outTypeFullPrec) ty = nvOpts.outType;
+        return Value::fromBuffer(y.dims(), syms.as_ref(), ty, mr);
+    }
+    return detail::demodConstellation(y, cset.as_ref(), nvOpts, "pskdemod", mr);
 }
 
 Value dpskmod(const Value &x, const Value &m, const Value &phaseRotation, const Value &symbolOrder,
-              keel::ArrayRef<Value>, keel::Allocator *mr)
+              keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 2, "dpskmod");
+    const keel::i32 mVal = parseOrderPow2(m, 2, false, "dpskmod");
     keel::f64 rot = 0.0;
-    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
-    parsePskArgs(phaseRotation, symbolOrder, rot, ord);
+    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
+    detail::ModNvOpts nvOpts;
+    parsePskOrDpskTail(phaseRotation, symbolOrder, opts, stem::comm::SymbolOrder::Binary, "dpskmod", false,
+                       rot, ord, &nvOpts, nullptr);
 
-    Value out = Value::like(x, ValueType::COMPLEX, mr);
-    const keel::usize n = x.numel();
-    if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto syms = detail::toInt32Scratch(x, scratch);
-    (void)stem::comm::dpsk_mod(syms.as_ref(), mVal, rot, ord, {out.complexDataMut(), n});
-    return out;
+    const auto syms = checkSymbolsOrThrow(x, mVal, "dpskmod", scratch);
+    const auto &d = x.dims();
+    const bool rowVec = (d.rows() == 1u && d.cols() > 1u);
+    const keel::usize h = rowVec ? d.cols() : d.rows();
+    const keel::usize w = rowVec ? 1u : d.cols();
+    const keel::usize n = x.numel();
+    keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
+    if (n > 0u) {
+        detail::throwIfErr(
+            stem::comm::dpsk_mod_2d(keel::MatRef<keel::i32>(syms.as_ref(), h, w), mVal, rot, ord,
+                                    keel::MutMatRef<keel::c64>(cbuf.as_mut_ref(), h, w)),
+            "dpskmod", "numkit:dpskmod:Error", "dpskmod: modulation failed");
+    }
+    const ValueType outTy = detail::isSinglePrecision(x) ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX;
+    return Value::fromBuffer(d, cbuf.as_ref(), outTy, mr);
 }
 
 Value dpskdemod(const Value &y, const Value &m, const Value &phaseRotation, const Value &symbolOrder,
-                keel::ArrayRef<Value>, keel::Allocator *mr)
+                keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 2, "dpskdemod");
+    const keel::i32 mVal = parseOrderPow2(m, 2, false, "dpskdemod");
     keel::f64 rot = 0.0;
-    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
-    parsePskArgs(phaseRotation, symbolOrder, rot, ord);
+    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
+    detail::DemodNvOpts nvOpts;
+    parsePskOrDpskTail(phaseRotation, symbolOrder, opts, stem::comm::SymbolOrder::Binary, "dpskdemod", false,
+                       rot, ord, nullptr, &nvOpts);
 
-    Value out = Value::like(y, ValueType::DOUBLE, mr);
-    const keel::usize n = y.numel();
-    if (n == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto &d = y.dims();
+    const bool rowVec = (d.rows() == 1u && d.cols() > 1u);
+    const keel::usize h = rowVec ? d.cols() : d.rows();
+    const keel::usize w = rowVec ? 1u : d.cols();
+    const keel::usize n = y.numel();
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-    (void)stem::comm::dpsk_demod(y.viewComplex(scratch), mVal, rot, ord, syms.as_mut_ref());
-    keel::vmath::convert(syms.as_ref(), keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
-    return out;
+    if (n > 0u) {
+        keel::discard(stem::comm::dpsk_demod_2d(
+            keel::MatRef<keel::c64>(y.viewComplex(scratch), h, w), mVal, rot, ord,
+            keel::MutMatRef<keel::i32>(syms.as_mut_ref(), h, w)));
+    }
+    const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
+    return Value::fromBuffer(d, syms.as_ref(), outTy, mr);
 }
 
 Value pammod(const Value &x, const Value &m, const Value &iniPhase, const Value &symbolOrder,
              keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 2, "pammod");
+    const keel::i32 mVal = parseOrderPow2(m, 2, false, "pammod");
     keel::f64 ini = 0.0;
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
-    parsePamArgs(iniPhase, symbolOrder, ini, ord);
-
-    Value out = Value::like(x, ValueType::COMPLEX, mr);
-    const keel::usize n = x.numel();
-    if (n == 0u) return out;
+    parsePskOrDpskTail(iniPhase, symbolOrder, {}, stem::comm::SymbolOrder::Binary, "pammod", false,
+                       ini, ord, nullptr, nullptr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto syms = detail::toInt32Scratch(x, scratch);
-    (void)stem::comm::pam_mod(syms.as_ref(), mVal, ini, ord, {out.complexDataMut(), n});
+    const auto syms = checkSymbolsOrThrow(x, mVal, "pammod", scratch);
+    Value out = Value::like(x, ValueType::COMPLEX, mr);
+    if (x.numel() > 0u) {
+        keel::discard(stem::comm::pam_mod(syms.as_ref(), mVal, ini, ord, {out.complexDataMut(), x.numel()}));
+    }
     return out;
 }
 
 Value pamdemod(const Value &y, const Value &m, const Value &iniPhase, const Value &symbolOrder,
                keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 2, "pamdemod");
+    const keel::i32 mVal = parseOrderPow2(m, 2, false, "pamdemod");
     keel::f64 ini = 0.0;
     stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Binary;
-    parsePamArgs(iniPhase, symbolOrder, ini, ord);
-
-    Value out = Value::like(y, ValueType::DOUBLE, mr);
-    const keel::usize n = y.numel();
-    if (n == 0u) return out;
+    parsePskOrDpskTail(iniPhase, symbolOrder, {}, stem::comm::SymbolOrder::Binary, "pamdemod", false,
+                       ini, ord, nullptr, nullptr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::usize n = y.numel();
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-    (void)stem::comm::pam_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref());
-    keel::vmath::convert(syms.as_ref(), keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
-    return out;
+    if (n > 0u) {
+        keel::discard(stem::comm::pam_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref()));
+    }
+    const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
+    return Value::fromBuffer(y.dims(), syms.as_ref(), outTy, mr);
 }
 
 Value qammod(const Value &x, const Value &m, const Value &symbolOrder,
              keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     if (!opts.empty()) argcheck::checkNargin(3u + opts.size(), 2u, 11u, "qammod");
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 4, "qammod");
-    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
-    bool unitPower = false;
-    parseQamTail(symbolOrder, opts, ord, unitPower);
-
-    Value out = Value::like(x, ValueType::COMPLEX, mr);
-    const keel::usize n = x.numel();
-    if (n == 0u) return out;
+    const keel::i32 mVal = parseOrderPow2(m, 4, true, "qammod");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto syms = detail::toInt32Scratch(x, scratch);
-    (void)stem::comm::qam_mod(syms.as_ref(), mVal, ord, unitPower, {out.complexDataMut(), n});
-    return out;
+    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
+    keel::Array<keel::i32> customMap(scratch.allocator());
+    detail::ModNvOpts nvOpts;
+    parseQamArgs(symbolOrder, opts, mVal, "qammod", ord, customMap, &nvOpts, nullptr, scratch);
+
+    Value xEff = nvOpts.bitInput
+        ? detail::packBits2D(x, detail::bitsPerSymbolPow2(keel::as<keel::usize>(mVal), "qammod"), "qammod", mr)
+        : x;
+    const auto syms = checkSymbolsOrThrow(xEff, mVal, "qammod", scratch);
+    keel::Array<keel::c64> cset(keel::as<keel::usize>(mVal), keel::c64(0.0, 0.0), scratch.allocator());
+    keel::discard(stem::comm::qam_constellation(
+        mVal, ord, customMap.as_ref(), nvOpts.unitAvgPower, cset.as_mut_ref()));
+
+    const keel::usize n = xEff.numel();
+    keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
+    if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), cset.as_ref(), cbuf.as_mut_ref()));
+    const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
+    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value qamdemod(const Value &y, const Value &m, const Value &symbolOrder,
                keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    const keel::i32 mVal = keel::as<keel::i32>(m.toScalar());
-    checkMinM(mVal, 4, "qamdemod");
-    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
-    bool unitPower = false;
-    parseQamTail(symbolOrder, opts, ord, unitPower);
-
-    Value out = Value::like(y, ValueType::DOUBLE, mr);
-    const keel::usize n = y.numel();
-    if (n == 0u) return out;
+    const keel::i32 mVal = parseOrderPow2(m, 4, true, "qamdemod");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-    (void)stem::comm::qam_demod(y.viewComplex(scratch), mVal, ord, unitPower, syms.as_mut_ref());
-    keel::vmath::convert(syms.as_ref(), keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
-    return out;
+    stem::comm::SymbolOrder ord = stem::comm::SymbolOrder::Gray;
+    keel::Array<keel::i32> customMap(scratch.allocator());
+    detail::DemodNvOpts nvOpts;
+    parseQamArgs(symbolOrder, opts, mVal, "qamdemod", ord, customMap, nullptr, &nvOpts, scratch);
+
+    keel::Array<keel::c64> cset(keel::as<keel::usize>(mVal), keel::c64(0.0, 0.0), scratch.allocator());
+    keel::discard(stem::comm::qam_constellation(
+        mVal, ord, customMap.as_ref(), nvOpts.unitAvgPower, cset.as_mut_ref()));
+    return detail::demodConstellation(y, cset.as_ref(), nvOpts, "qamdemod", mr);
 }
 
 Value modnorm(const Value &constellation, const Value &normType, const Value &targetPower,
               keel::Allocator *mr)
 {
-    keel::String tyStr("avpow");
-    if (normType.isText()) tyStr = normType.toString();
-    const keel::f64 target = targetPower.toScalar();
-    if (constellation.numel() == 0u) return Value::scalar(1.0, mr);
-    const auto mode = (tyStr == "avpow") ? stem::comm::NormMode::AveragePower
-                                         : stem::comm::NormMode::PeakPower;
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto r = stem::comm::modnorm(constellation.viewComplex(scratch), mode, target);
-    return Value::scalar(r.is_ok() ? *r : keel::Limits<keel::f64>::quiet_nan(), mr);
+    if (!constellation.isNumeric())
+        throw Error("modnorm: constellation must be numeric", 0, 0, "modnorm", "", "numkit:modnorm:InputType");
+    if (!constellation.dims().isVector())
+        throw Error("modnorm: constellation must be a vector", 0, 0, "modnorm", "", "numkit:modnorm:NonVector");
+    if (!normType.isText())
+        throw Error("modnorm: normalization type must be 'avpow' or 'peakpow'",
+                    0, 0, "modnorm", "", "numkit:modnorm:BadType");
+    const keel::String tyStr = detail::toLowerAscii(normType.toString());
+    stem::comm::NormMode mode = stem::comm::NormMode::AveragePower;
+    if (tyStr == "avpow") mode = stem::comm::NormMode::AveragePower;
+    else if (tyStr == "peakpow") mode = stem::comm::NormMode::PeakPower;
+    else throw Error("modnorm: normalization type must be 'avpow' or 'peakpow'",
+                     0, 0, "modnorm", "", "numkit:modnorm:BadType");
+
+    const keel::f64 target = argcheck::expectedReal(targetPower, 3, "targetPower", "modnorm");
+    if (!keel::is_finite(target) || !(target > 0.0))
+        throw Error("modnorm: target power must be positive and finite",
+                    0, 0, "modnorm", "", "numkit:modnorm:BadPower");
+
+    keel::f64 val = 1.0;
+    if (constellation.numel() > 0u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const auto r = stem::comm::modnorm(constellation.viewComplex(scratch), mode, target);
+        if (!r.is_ok())
+            throw Error("modnorm: invalid constellation", 0, 0, "modnorm", "", "numkit:modnorm:Invalid");
+        val = *r;
+    }
+    const ValueType outTy = detail::isSinglePrecision(constellation) ? ValueType::SINGLE : ValueType::DOUBLE;
+    return Value::fromBuffer(Dims(1u, 1u), keel::ArrayRef<keel::f64>(&val, 1u), outTy, mr);
 }
 
 Value mil188qammod(const Value &x, const Value &m, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     if (!opts.empty()) argcheck::checkNargin(2u + opts.size(), 2u, 10u, "mil188qammod");
-    const keel::i32 mVal = argcheck::expectedInteger(
-        argcheck::expectedReal(m, 2, "M", "mil188qammod"), 2, "M", "mil188qammod");
+    const keel::i32 mVal = parseOrderPow2(m, 16, true, "mil188qammod");
     argcheck::expectedOneOf(keel::as<keel::f64>(mVal), {16, 32, 64, 256}, 2, "M", "mil188qammod");
 
-    const keel::usize n = x.numel();
-    Value out = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::COMPLEX, mr);
-    if (n == 0u) return out;
+    detail::ModNvOpts nvOpts;
+    detail::parseModNv(opts, "mil188qammod", true, true, nvOpts);
+    Value xEff = nvOpts.bitInput
+        ? detail::packBits2D(x, detail::bitsPerSymbolPow2(keel::as<keel::usize>(mVal), "mil188qammod"), "mil188qammod", mr)
+        : x;
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-    detail::throwIfErr(
-        stem::comm::check_and_convert_symbols(x.viewDouble(scratch), mVal, syms.as_mut_ref()),
-        "mil188qammod", "numkit:mil188qammod:OutOfRange",
-        "mil188qammod: input out of range [0, M-1]");
-    (void)stem::comm::mil188_qam_mod(syms.as_ref(), mVal, {out.complexDataMut(), n});
-    return out;
+    const auto syms = checkSymbolsOrThrow(xEff, mVal, "mil188qammod", scratch);
+    keel::Array<keel::c64> cset(keel::as<keel::usize>(mVal), keel::c64(0.0, 0.0), scratch.allocator());
+    keel::discard(stem::comm::mil188_constellation_scaled(mVal, nvOpts.unitAvgPower, cset.as_mut_ref()));
+
+    const keel::usize n = xEff.numel();
+    keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
+    if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), cset.as_ref(), cbuf.as_mut_ref()));
+    const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
+    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
-Value mil188qamdemod(const Value &y, const Value &m, keel::ArrayRef<Value>, keel::Allocator *mr)
+Value mil188qamdemod(const Value &y, const Value &m, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    const keel::i32 mVal = argcheck::expectedInteger(
-        argcheck::expectedReal(m, 2, "M", "mil188qamdemod"), 2, "M", "mil188qamdemod");
+    const keel::i32 mVal = parseOrderPow2(m, 16, true, "mil188qamdemod");
     argcheck::expectedOneOf(keel::as<keel::f64>(mVal), {16, 32, 64, 256}, 2, "M", "mil188qamdemod");
 
-    const keel::usize n = y.numel();
+    detail::DemodNvOpts nvOpts;
+    detail::parseDemodNv(opts, "mil188qamdemod", true, nvOpts);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-    if (n > 0u) {
-        (void)stem::comm::mil188_qam_demod(y.viewComplex(scratch), mVal, syms.as_mut_ref());
-    }
-    return Value::fromBuffer(Dims{y.dims().rows(), y.dims().cols()},
-                             syms.as_ref(), ValueType::DOUBLE, mr);
+    keel::Array<keel::c64> cset(keel::as<keel::usize>(mVal), keel::c64(0.0, 0.0), scratch.allocator());
+    keel::discard(stem::comm::mil188_constellation_scaled(mVal, nvOpts.unitAvgPower, cset.as_mut_ref()));
+    return detail::demodConstellation(y, cset.as_ref(), nvOpts, "mil188qamdemod", mr);
 }
 
 } // namespace numkit::comm

@@ -53,7 +53,7 @@ void barkerStepImpl(Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutAr
     barkerValidateLen(p.length);
     const keel::usize n = keel::as<keel::usize>(keel::max(1, p.samplesPerFrame));
     Value y = Value::matrix(n, 1, ValueType::DOUBLE, mr);
-    (void)stem::comm::barker_step(p.length, p.cursor, {y.doubleDataMut(), n});
+    keel::discard(stem::comm::barker_step(p.length, p.cursor, {y.doubleDataMut(), n}));
     outs[0] = keel::move(y);
 }
 
@@ -128,18 +128,18 @@ void dbpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::M
     if (!p.isDemod) {
         Value y = Value::matrix(nr, nc, ValueType::COMPLEX, mr);
         if (nr * nc > 0u) {
-            (void)stem::comm::dbpsk_mod_step(
+            keel::discard(stem::comm::dbpsk_mod_step(
                 keel::MatRef<keel::f64>(x.viewDouble(scratch), nr, nc), p.phaseRotation, p.prevPhase,
-                keel::MutMatRef<keel::c64>({y.complexDataMut(), nr * nc}, nr, nc));
+                keel::MutMatRef<keel::c64>({y.complexDataMut(), nr * nc}, nr, nc)));
         }
         outs[0] = keel::move(y);
         return;
     }
     Value y = Value::matrix(nr, nc, ValueType::DOUBLE, mr);
     if (nr * nc > 0u) {
-        (void)stem::comm::dbpsk_demod_step(
+        keel::discard(stem::comm::dbpsk_demod_step(
             keel::MatRef<keel::c64>(x.viewComplex(scratch), nr, nc), p.phaseRotation, p.prevSym,
-            keel::MutMatRef<keel::f64>({y.doubleDataMut(), nr * nc}, nr, nc));
+            keel::MutMatRef<keel::f64>({y.doubleDataMut(), nr * nc}, nr, nc)));
     }
     outs[0] = keel::move(y);
 }
@@ -216,9 +216,9 @@ void qpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
         const keel::usize outRows = p.bitIO ? (nr / 2u) : nr;
         Value y = Value::matrix(outRows, nc, ValueType::COMPLEX, mr);
         if (outRows * nc > 0u) {
-            (void)stem::comm::qpsk_mod_step(
+            keel::discard(stem::comm::qpsk_mod_step(
                 keel::MatRef<keel::f64>(x.viewDouble(scratch), nr, nc), p.phaseOffset, p.bitIO, p.gray,
-                keel::MutMatRef<keel::c64>({y.complexDataMut(), outRows * nc}, outRows, nc));
+                keel::MutMatRef<keel::c64>({y.complexDataMut(), outRows * nc}, outRows, nc)));
         }
         outs[0] = keel::move(y);
         return;
@@ -226,9 +226,9 @@ void qpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
     const keel::usize outRows = p.bitIO ? (nr * 2u) : nr;
     Value y = Value::matrix(outRows, nc, ValueType::DOUBLE, mr);
     if (outRows * nc > 0u) {
-        (void)stem::comm::qpsk_demod_step(
+        keel::discard(stem::comm::qpsk_demod_step(
             keel::MatRef<keel::c64>(x.viewComplex(scratch), nr, nc), p.phaseOffset, p.bitIO, p.gray,
-            keel::MutMatRef<keel::f64>({y.doubleDataMut(), outRows * nc}, outRows, nc));
+            keel::MutMatRef<keel::f64>({y.doubleDataMut(), outRows * nc}, outRows, nc)));
     }
     outs[0] = keel::move(y);
 }

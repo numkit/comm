@@ -86,12 +86,14 @@ TEST_F(DpcmTest, RowOrientationPreserved)
     EXPECT_EQ(static_cast<int>(evalScalar("size(indx, 2)")), 3);
 }
 
-TEST_F(DpcmTest, ColumnOrientationPreserved)
+TEST_F(DpcmTest, ColumnInputProducesRowOutput)
 {
     eval("predictor = [0 1]; partition = [-1 0 1]; codebook = [-2 -0.5 0.5 2];"
-         "[indx, ~] = dpcmenco([0.5; 0.5; 0.5], codebook, partition, predictor);");
-    EXPECT_EQ(static_cast<int>(evalScalar("size(indx, 1)")), 3);
-    EXPECT_EQ(static_cast<int>(evalScalar("size(indx, 2)")), 1);
+         "[indx, qerr] = dpcmenco([0.5; 0.5; 0.5], codebook, partition, predictor);");
+    EXPECT_EQ(static_cast<int>(evalScalar("size(indx, 1)")), 1);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(indx, 2)")), 3);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(qerr, 1)")), 1);
+    EXPECT_EQ(static_cast<int>(evalScalar("size(qerr, 2)")), 3);
 }
 
 TEST_F(DpcmTest, RejectsCodebookPartitionMismatch)

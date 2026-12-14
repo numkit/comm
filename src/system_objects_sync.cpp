@@ -73,7 +73,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
     if (!p.isDetector) {
         const keel::usize outLen = n + deg;
         keel::Array<keel::u8> outBits(outLen, 0u, scratch.allocator());
-        if (outLen > 0u) (void)stem::comm::crc_generate(inBits, p.poly.as_ref(), outBits.as_mut_ref(), scratch.allocator());
+        if (outLen > 0u) keel::discard(stem::comm::crc_generate(inBits, p.poly.as_ref(), outBits.as_mut_ref(), scratch.allocator()));
         if (isLog) {
             Value y = Value::matrix(outLen, 1, ValueType::LOGICAL, mr);
             if (outLen > 0u) keel::copy_n(outBits.data(), outLen, y.logicalDataMut());
@@ -90,7 +90,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::usize msgLen = n - deg;
     keel::Array<keel::u8> msgBits(msgLen, 0u, scratch.allocator());
     bool errFlag = false;
-    (void)stem::comm::crc_detect(inBits, p.poly.as_ref(), msgBits.as_mut_ref(), errFlag, scratch.allocator());
+    keel::discard(stem::comm::crc_detect(inBits, p.poly.as_ref(), msgBits.as_mut_ref(), errFlag, scratch.allocator()));
     if (isLog) {
         Value y = Value::matrix(msgLen, 1, ValueType::LOGICAL, mr);
         if (msgLen > 0u) keel::copy_n(msgBits.data(), msgLen, y.logicalDataMut());
@@ -341,8 +341,8 @@ void symSyncStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargou
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::c64> syms(scratch.allocator());
     keel::Array<keel::f64> tErr(scratch.allocator());
-    (void)stem::comm::symbol_sync_step(x.viewComplex(scratch), p.sps, p.dampingFactor, p.normLoopBw,
-                                       p.detectorGain, isGardner, p.st, syms, wantErr ? &tErr : nullptr);
+    keel::discard(stem::comm::symbol_sync_step(x.viewComplex(scratch), p.sps, p.dampingFactor, p.normLoopBw,
+                                       p.detectorGain, isGardner, p.st, syms, wantErr ? &tErr : nullptr));
     const keel::usize ns = syms.size();
     if (x.isComplex()) {
         outs[0] = Value::fromBuffer(Dims{ns, 1u}, syms.as_ref(), ValueType::COMPLEX, mr);

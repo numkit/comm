@@ -8,69 +8,128 @@ namespace numkit::comm {
 Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value &powerType,
            const Value &stateVal, sys::RngContext *rng, keel::Allocator *mr)
 {
-    const keel::f64 snrDb = argcheck::expectedReal(snr, 2, "snr", "awgn");
-    keel::f64 sigPowDb = 0.0;
-    if (!sigPower.isEmpty()) {
-        sigPowDb = sigPower.isText()
-            ? -1e10
-            : argcheck::expectedReal(sigPower, 3, "sigpower", "awgn");
+    if (!x.isNumeric())
+        throw Error("awgn: input signal x must be numeric", 0, 0, "awgn", "", "numkit:awgn:x");
+    const keel::f64 snrVal = argcheck::expectedReal(snr, 2, "snr", "awgn");
+    bool isLinear = false;
+    bool hasSeed = false;
+    keel::u64 seedVal = 0ULL;
+    auto parsePowTypeStr = [&](const Value &pv) {
+        const keel::String low = detail::toLowerAscii(pv.toString());
+        if (low == "db") isLinear = false;
+        else if (low == "linear") isLinear = true;
+        else throw Error("awgn: powertype must be 'dB' or 'linear'", 0, 0, "awgn", "", "numkit:awgn:badPowType");
+    };
+    if (powerType.isText()) {
+        if (!stateVal.isEmpty())
+            throw Error("awgn: powertype must be the last input argument",
+                        0, 0, "awgn", "", "numkit:awgn:powerTypeMustBeLast");
+        parsePowTypeStr(powerType);
+    } else {
+        if (!powerType.isEmpty()) {
+            seedVal = keel::as<keel::u64>(detail::nonNegInt(powerType, 4, "state", "awgn"));
+            hasSeed = true;
+        }
+        if (!stateVal.isEmpty()) {
+            if (!stateVal.isText())
+                throw Error("awgn: powertype must be 'dB' or 'linear'", 0, 0, "awgn", "", "numkit:awgn:badPowType");
+            parsePowTypeStr(stateVal);
+        }
     }
-    if (powerType.isText() && !stateVal.isEmpty())
-        throw Error("awgn: powertype must be the last input argument",
-                    0, 0, "awgn", "", "numkit:awgn:powerTypeMustBeLast");
+    if (isLinear && (!keel::is_finite(snrVal) || !(snrVal > 0.0)))
+        throw Error("awgn: SNR must be positive in linear mode", 0, 0, "awgn", "", "numkit:awgn:negSnr");
 
     const bool isComplex = x.isComplex();
+    const bool isSingle = detail::isSinglePrecision(x);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::f64 sigPow = (sigPowDb < -1e9)
-        ? (isComplex ? stem::comm::avg_power_complex(x.viewComplex(scratch))
-                     : stem::comm::avg_power_real(x.viewDouble(scratch)))
-        : stem::comm::db_to_linear_power(sigPowDb, false);
-    const keel::f64 sigma = stem::comm::awgn_noise_sigma(
-        snrDb, 10.0 * keel::log10((sigPow > 0.0) ? sigPow : 1.0), isComplex);
+    keel::f64 sigPowLin = 1.0;
+    if (sigPower.isText()) {
+        if (!sigPower.toString().equals_ignore_ascii_case("measured"))
+            throw Error("awgn: sigpower string must be 'measured'", 0, 0, "awgn", "", "numkit:awgn:badSigPow");
+        sigPowLin = isComplex ? stem::comm::avg_power_complex(x.viewComplex(scratch))
+                              : stem::comm::avg_power_real(x.viewDouble(scratch));
+    } else if (!sigPower.isEmpty()) {
+        const keel::f64 sp = argcheck::expectedReal(sigPower, 3, "sigpower", "awgn");
+        if (isLinear && (!keel::is_finite(sp) || sp < 0.0))
+            throw Error("awgn: signal power must be non-negative in linear mode", 0, 0, "awgn", "", "numkit:awgn:negSigPow");
+        sigPowLin = isLinear ? sp : stem::comm::db_to_linear_power(sp, false);
+    }
+
+    const keel::f64 snrLin = isLinear ? snrVal : stem::comm::db_to_linear_power(snrVal, false);
+    const keel::f64 noisePow = (snrLin > 0.0) ? (sigPowLin / snrLin) : 0.0;
+    const keel::f64 sigma = keel::sqrt(isComplex ? (noisePow * 0.5) : noisePow);
     const keel::usize n = x.numel();
     Value out = isComplex
         ? (x.isScalar() ? Value::matrix(1, 1, ValueType::COMPLEX, mr) : numkit::createLike(x, ValueType::COMPLEX, mr))
         : (x.isScalar() ? Value::matrix(1, 1, ValueType::DOUBLE, mr) : numkit::createLike(x, ValueType::DOUBLE, mr));
-    if (n == 0u) return out;
-
-    auto &rngCtx = detail::resolveRng(rng);
-    if (isComplex) {
-        keel::MutArrayRef<keel::c64> od(out.complexDataMut(), n);
-        rngCtx.fillComplexNormal(od, sigma);
-        keel::vmath::add(x.viewComplex(scratch), keel::ArrayRef<keel::c64>(od.data(), n), od);
-    } else {
-        keel::MutArrayRef<keel::f64> od(out.doubleDataMut(), n);
-        rngCtx.fillNormal(od, sigma);
-        keel::vmath::add(x.viewDouble(scratch), keel::ArrayRef<keel::f64>(od.data(), n), od);
+    if (n > 0u) {
+        sys::RngContext localRng;
+        if (hasSeed) localRng.seed(seedVal);
+        auto &rngCtx = hasSeed ? localRng : detail::resolveRng(rng);
+        if (isComplex) {
+            keel::MutArrayRef<keel::c64> od(out.complexDataMut(), n);
+            rngCtx.fillComplexNormal(od, sigma);
+            keel::vmath::add(x.viewComplex(scratch), keel::ArrayRef<keel::c64>(od.data(), n), od);
+        } else {
+            keel::MutArrayRef<keel::f64> od(out.doubleDataMut(), n);
+            rngCtx.fillNormal(od, sigma);
+            keel::vmath::add(x.viewDouble(scratch), keel::ArrayRef<keel::f64>(od.data(), n), od);
+        }
     }
-    return out;
+    if (!isSingle) return out;
+    return detail::castOutputDataType(out, isComplex ? ValueType::COMPLEX_SINGLE : ValueType::SINGLE, mr);
 }
 
 Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
           const Value &arg5, const Value &arg6, const Value &arg7,
           sys::RngContext *rng, keel::Allocator *mr)
 {
-    const keel::usize rows = keel::as<keel::usize>(keel::as<keel::i32>(m.toScalar()));
-    const keel::usize cols = keel::as<keel::usize>(keel::as<keel::i32>(n.toScalar()));
-    const keel::f64 pVal = p.toScalar();
-    keel::String powType("dBW");
-    bool complexOut = false;
-    auto absorbFlag = [&](const Value &v) {
-        if (!v.isText()) return;
-        const keel::String s = v.toString();
-        if (s == "dBW" || s == "dBm" || s == "linear") powType = s.clone();
-        else if (s == "complex") complexOut = true;
-        else if (s == "real") complexOut = false;
-    };
-    absorbFlag(arg4);
-    absorbFlag(arg5);
-    absorbFlag(arg6);
-    absorbFlag(arg7);
+    const keel::usize rows = detail::nonNegInt(m, 1, "m", "wgn");
+    const keel::usize cols = detail::nonNegInt(n, 2, "n", "wgn");
+    const keel::f64 pVal = argcheck::expectedReal(p, 3, "p", "wgn");
 
-    const keel::f64 sigma = stem::comm::wgn_noise_sigma(
-        pVal, powType == "dBm", powType == "linear", complexOut);
+    keel::String powType("dbw");
+    bool complexOut = false;
+    keel::f64 imp = 1.0;
+    keel::u64 seedVal = 0ULL;
+    bool hasSeed = false;
+    keel::i32 numIdx = 0;
+    auto absorbArg = [&](const Value &v, keel::i32 pos) {
+        if (v.isEmpty()) return;
+        if (v.isText()) {
+            const keel::String s = detail::toLowerAscii(v.toString());
+            if (s == "dbw" || s == "dbm" || s == "linear") powType = s.clone();
+            else if (s == "complex") complexOut = true;
+            else if (s == "real") complexOut = false;
+            else throw Error(keel::format("wgn: unrecognized option '{}'", v.toString()),
+                             0, 0, "wgn", "", "numkit:wgn:badFlag");
+            return;
+        }
+        if (numIdx == 0) {
+            imp = argcheck::expectedReal(v, pos, "imp", "wgn");
+            ++numIdx;
+        } else if (numIdx == 1) {
+            seedVal = keel::as<keel::u64>(detail::nonNegInt(v, pos, "randstate", "wgn"));
+            hasSeed = true;
+            ++numIdx;
+        } else {
+            throw Error("wgn: too many numeric arguments", 0, 0, "wgn", "", "numkit:wgn:nargin");
+        }
+    };
+    absorbArg(arg4, 4);
+    absorbArg(arg5, 5);
+    absorbArg(arg6, 6);
+    absorbArg(arg7, 7);
+
+    const auto sigRes = stem::comm::wgn_noise_sigma_ex(
+        pVal, imp, powType == "dbm", powType == "linear", complexOut);
+    if (!sigRes.is_ok())
+        throw Error("wgn: invalid power or load impedance", 0, 0, "wgn", "", "numkit:wgn:invalidParam");
+    const keel::f64 sigma = *sigRes;
     const keel::usize total = rows * cols;
-    auto &rngCtx = detail::resolveRng(rng);
+    sys::RngContext localRng;
+    if (hasSeed) localRng.seed(seedVal);
+    auto &rngCtx = hasSeed ? localRng : detail::resolveRng(rng);
     if (complexOut) {
         Value out = Value::matrix(rows, cols, ValueType::COMPLEX, mr);
         if (total > 0u) rngCtx.fillComplexNormal({out.complexDataMut(), total}, sigma);
@@ -81,21 +140,45 @@ Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
     return out;
 }
 
-Value bsc(const Value &data, const Value &p, const Value &, sys::RngContext *rng, keel::Allocator *mr)
+void bsc(const Value &data, const Value &p, const Value &state, sys::RngContext *rng,
+         keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    const keel::f64 pVal = p.toScalar();
-    if (pVal < 0.0 || pVal > 1.0)
+    if (!data.isNumeric() && !data.isLogical())
+        throw Error("bsc: data must be numeric or logical binary array", 0, 0, "bsc", "", "numkit:bsc:data");
+    if (data.isComplex())
+        throw Error("bsc: data must be real", 0, 0, "bsc", "", "numkit:bsc:data");
+    const keel::f64 pVal = argcheck::expectedReal(p, 2, "p", "bsc");
+    if (!keel::is_finite(pVal) || pVal < 0.0 || pVal > 1.0)
         throw Error("bsc: p must be in [0, 1]", 0, 0, "bsc", "", "numkit:bsc:badp");
+
+    bool hasSeed = false;
+    keel::u32 seedVal = 0u;
+    if (!state.isEmpty()) {
+        seedVal = keel::as<keel::u32>(detail::nonNegInt(state, 3, "state", "bsc"));
+        hasSeed = true;
+    }
+
+    const ValueType outTy = data.isLogical() ? ValueType::LOGICAL : ValueType::DOUBLE;
     const keel::usize n = data.numel();
-    Value out = data.isScalar() ? Value::matrix(1, 1, ValueType::DOUBLE, mr)
-                                : numkit::createLike(data, ValueType::DOUBLE, mr);
-    if (n == 0u) return out;
+    if (n == 0u) {
+        if (!outs.empty()) outs[0] = Value::like(data, outTy, mr);
+        if (outs.size() >= 2u) outs[1] = Value::like(data, ValueType::DOUBLE, mr);
+        return;
+    }
+
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::f64> uniforms(n, 0.0, scratch.allocator());
-    detail::resolveRng(rng).fillUniform(uniforms.as_mut_ref());
-    (void)stem::comm::apply_bsc(data.viewDouble(scratch), uniforms.as_ref(), pVal,
-                                {out.doubleDataMut(), n});
-    return out;
+    if (hasSeed) sys::RngContext::fillRes53Seeded(seedVal, uniforms.as_mut_ref());
+    else detail::resolveRng(rng).fillUniform(uniforms.as_mut_ref());
+
+    keel::Array<keel::f64> outData(n, 0.0, scratch.allocator());
+    keel::Array<keel::f64> outErr(outs.size() >= 2u ? n : 0u, 0.0, scratch.allocator());
+    detail::throwIfErr(
+        stem::comm::apply_bsc_ex(data.viewDouble(scratch), uniforms.as_ref(), pVal,
+                                 outData.as_mut_ref(), outErr.as_mut_ref()),
+        "bsc", "numkit:bsc:nonBinary", "bsc: data elements must be 0 or 1");
+    if (!outs.empty()) outs[0] = Value::fromBuffer(data.dims(), outData.as_ref(), outTy, mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromBuffer(data.dims(), outErr.as_ref(), ValueType::DOUBLE, mr);
 }
 
 Value rayleighchan(const Value &x, sys::RngContext *rng, keel::Allocator *mr)
@@ -121,8 +204,8 @@ Value ricianchan(const Value &x, const Value &k, sys::RngContext *rng, keel::All
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::c64> cn01(n, keel::c64(0.0, 0.0), scratch.allocator());
     detail::resolveRng(rng).fillRayleighCN01(cn01.as_mut_ref());
-    (void)stem::comm::apply_rician_fade(x.viewComplex(scratch), cn01.as_ref(), kVal,
-                                        {y.complexDataMut(), n});
+    keel::discard(stem::comm::apply_rician_fade(x.viewComplex(scratch), cn01.as_ref(), kVal,
+                                        {y.complexDataMut(), n}));
     return y;
 }
 
@@ -136,7 +219,7 @@ Value iqimbal(const Value &x, const Value &ampImb, const Value &phImb, keel::All
     Value y = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::COMPLEX, mr);
     if (n == 0u) return y;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)stem::comm::iq_imbalance(x.viewComplex(scratch), ampDb, phDeg, {y.complexDataMut(), n});
+    keel::discard(stem::comm::iq_imbalance(x.viewComplex(scratch), ampDb, phDeg, {y.complexDataMut(), n}));
     return y;
 }
 
@@ -154,7 +237,7 @@ Value eyediagram(const Value &x, const Value &nVal, const Value &periodVal, cons
         ? keel::as<keel::usize>(keel::max(0, detail::roundI32(offsetVal.toScalar()))) : 0u;
 
     Value figOut[1];
-    (void)detail::callPlotExt(ctx, "figure", {}, 1u, keel::MutArrayRef<Value>(figOut, 1u));
+    keel::discard(detail::callPlotExt(ctx, "figure", {}, 1u, keel::MutArrayRef<Value>(figOut, 1u)));
 
     const keel::usize total = x.numel();
     const keel::usize nTraces = (total > offset) ? ((total - offset) / n) : 0u;
@@ -162,19 +245,19 @@ Value eyediagram(const Value &x, const Value &nVal, const Value &periodVal, cons
         Value tVec = Value::matrix(n, 1, ValueType::DOUBLE, mr);
         Value yMat = Value::matrix(n, nTraces, ValueType::DOUBLE, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        (void)stem::comm::eyediagram_traces(
+        keel::discard(stem::comm::eyediagram_traces(
             x.viewComplex(scratch), n, period, offset,
             {tVec.doubleDataMut(), n},
-            keel::MutMatRef<keel::f64>({yMat.doubleDataMut(), n * nTraces}, n, nTraces));
+            keel::MutMatRef<keel::f64>({yMat.doubleDataMut(), n * nTraces}, n, nTraces)));
         Value dummy[1];
         Value plotArgs[2] = {tVec, yMat};
         Value titleArg[1] = {Value::fromString("Eye Diagram", mr)};
         Value xlArg[1] = {Value::fromString("Time", mr)};
         Value ylArg[1] = {Value::fromString("Amplitude", mr)};
-        (void)detail::callPlotExt(ctx, "plot", {plotArgs, 2u}, 0u, {dummy, 1u});
-        (void)detail::callPlotExt(ctx, "title", {titleArg, 1u}, 0u, {dummy, 1u});
-        (void)detail::callPlotExt(ctx, "xlabel", {xlArg, 1u}, 0u, {dummy, 1u});
-        (void)detail::callPlotExt(ctx, "ylabel", {ylArg, 1u}, 0u, {dummy, 1u});
+        keel::discard(detail::callPlotExt(ctx, "plot", {plotArgs, 2u}, 0u, {dummy, 1u}));
+        keel::discard(detail::callPlotExt(ctx, "title", {titleArg, 1u}, 0u, {dummy, 1u}));
+        keel::discard(detail::callPlotExt(ctx, "xlabel", {xlArg, 1u}, 0u, {dummy, 1u}));
+        keel::discard(detail::callPlotExt(ctx, "ylabel", {ylArg, 1u}, 0u, {dummy, 1u}));
     }
     return figOut[0];
 }
@@ -197,9 +280,9 @@ Value scatterplot(const Value &x, const Value &nVal, const Value &offsetVal,
         figOut[0] = hVal;
         Value fargs[1] = {hVal};
         Value dummy[1];
-        (void)detail::callPlotExt(ctx, "figure", {fargs, 1u}, 0u, {dummy, 1u});
+        keel::discard(detail::callPlotExt(ctx, "figure", {fargs, 1u}, 0u, {dummy, 1u}));
     } else {
-        (void)detail::callPlotExt(ctx, "figure", {}, 1u, {figOut, 1u});
+        keel::discard(detail::callPlotExt(ctx, "figure", {}, 1u, {figOut, 1u}));
     }
 
     if (ctx != nullptr) {
@@ -209,18 +292,18 @@ Value scatterplot(const Value &x, const Value &nVal, const Value &offsetVal,
         Value im = Value::matrix(count, 1, ValueType::DOUBLE, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         if (count > 0u) {
-            (void)stem::comm::scatterplot_decimate(
-                x.viewComplex(scratch), n, offset, {re.doubleDataMut(), count}, {im.doubleDataMut(), count});
+            keel::discard(stem::comm::scatterplot_decimate(
+                x.viewComplex(scratch), n, offset, {re.doubleDataMut(), count}, {im.doubleDataMut(), count}));
         }
         Value dummy[1];
         Value plotArgs[3] = {re, im, Value::fromString(plotStr, mr)};
         Value titleArg[1] = {Value::fromString("Scatter plot", mr)};
         Value xlArg[1] = {Value::fromString("In-Phase", mr)};
         Value ylArg[1] = {Value::fromString("Quadrature", mr)};
-        (void)detail::callPlotExt(ctx, "plot", {plotArgs, 3u}, 0u, {dummy, 1u});
-        (void)detail::callPlotExt(ctx, "title", {titleArg, 1u}, 0u, {dummy, 1u});
-        (void)detail::callPlotExt(ctx, "xlabel", {xlArg, 1u}, 0u, {dummy, 1u});
-        (void)detail::callPlotExt(ctx, "ylabel", {ylArg, 1u}, 0u, {dummy, 1u});
+        keel::discard(detail::callPlotExt(ctx, "plot", {plotArgs, 3u}, 0u, {dummy, 1u}));
+        keel::discard(detail::callPlotExt(ctx, "title", {titleArg, 1u}, 0u, {dummy, 1u}));
+        keel::discard(detail::callPlotExt(ctx, "xlabel", {xlArg, 1u}, 0u, {dummy, 1u}));
+        keel::discard(detail::callPlotExt(ctx, "ylabel", {ylArg, 1u}, 0u, {dummy, 1u}));
     }
     return figOut[0];
 }

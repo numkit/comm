@@ -33,8 +33,15 @@ FlatDict readHuffmanDict(const Value &dict, keel::Allocator *alloc)
         const keel::usize prev = fd.bits.size();
         fd.offsets[row] = keel::as<keel::u32>(prev);
         fd.bits.resize(prev + len, 0u);
-        if (len > 0u && !elem.tryCopyBits01({fd.bits.data() + prev, len}))
-            throw Error("huffman codec: dict codes must contain 0/1", 0, 0, "huffman", "", "numkit:huffman:DictBits");
+        if (len > 0u) {
+            if (!elem.isNumeric() && !elem.isLogical())
+                throw Error("huffman codec: dict codes must be numeric", 0, 0, "huffman", "", "numkit:huffman:DictBits");
+            keel::ArenaTemp tmp = keel::get_scratch(alloc);
+            detail::throwIfErr(
+                stem::comm::copy_huffman_digits(elem.viewDouble(tmp), {fd.bits.data() + prev, len}),
+                "huffman", "numkit:huffman:DictBits",
+                "huffman codec: dict code elements must be non-negative integers");
+        }
     });
     fd.offsets[k] = keel::as<keel::u32>(fd.bits.size());
     return fd;
@@ -45,14 +52,42 @@ bool isRowVec(const Value &v) noexcept
     return v.dims().ndim() == 2 && v.dims().rows() == 1u && v.dims().cols() >= 1u;
 }
 
+bool parseHuffmanMinVar(const Value &v)
+{
+    if (v.isEmpty()) return false;
+    if (!v.isText() || (v.isString() && !v.isScalar()))
+        throw Error("huffmandict: variance must be 'min' or 'max'", 0, 0, "huffmandict", "", "numkit:huffmandict:Variance");
+    const keel::String low = detail::toLowerAscii(v.toString());
+    if (low == "max") return false;
+    if (low == "min") return true;
+    throw Error("huffmandict: variance must be 'min' or 'max'", 0, 0, "huffmandict", "", "numkit:huffmandict:Variance");
+}
+
 } // namespace
 
-void huffmandict(const Value &symbols, const Value &probs, const Value &, const Value &,
+void huffmandict(const Value &symbols, const Value &probs, const Value &arg3, const Value &arg4,
                  keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     const keel::usize k = symbols.numel();
     if (k == 0u) throw Error("huffmandict: symbols must be non-empty", 0, 0, "huffmandict", "", "numkit:huffmandict:Empty");
     if (probs.numel() != k) throw Error("huffmandict: probs must match length of symbols", 0, 0, "huffmandict", "", "numkit:huffmandict:LenMismatch");
+
+    keel::usize nAry = 2u;
+    bool minVar = false;
+    if (arg3.isText()) {
+        if (!arg4.isEmpty())
+            throw Error("huffmandict: unexpected 4th argument after variance string", 0, 0, "huffmandict", "", "numkit:huffmandict:Variance");
+        minVar = parseHuffmanMinVar(arg3);
+    } else {
+        if (!arg3.isEmpty()) {
+            const keel::i32 nVal = argcheck::expectedPositiveInteger(
+                argcheck::expectedReal(arg3, 3, "n", "huffmandict"), 3, "n", "huffmandict");
+            if (nVal < 2)
+                throw Error("huffmandict: n-ary radix N must be >= 2", 0, 0, "huffmandict", "", "numkit:huffmandict:Radix");
+            nAry = keel::as<keel::usize>(nVal);
+        }
+        minVar = parseHuffmanMinVar(arg4);
+    }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto pv = probs.viewDouble(scratch);
@@ -64,7 +99,7 @@ void huffmandict(const Value &symbols, const Value &probs, const Value &, const 
         throw Error("huffmandict: probabilities must sum to 1", 0, 0, "huffmandict", "", "numkit:huffmandict:InvalidProbSum");
     }
 
-    auto hdRes = stem::comm::huffman_dict(pv, scratch.allocator());
+    auto hdRes = stem::comm::huffman_dict_ex(pv, nAry, minVar, scratch.allocator());
     if (!hdRes.is_ok())
         throw Error("huffmandict: invalid probabilities", 0, 0, "huffmandict", "", "numkit:huffmandict:InvalidProb");
     const auto &hd = *hdRes;
@@ -101,8 +136,14 @@ Value huffmandeco(const Value &comp, const Value &dict, keel::Allocator *mr)
     const FlatDict fd = readHuffmanDict(dict, scratch.allocator());
     const keel::usize n = comp.numel();
     keel::Array<keel::u8> bvec(n, 0u, scratch.allocator());
-    if (n > 0u && !comp.tryCopyBits01(bvec.as_mut_ref()))
-        throw Error("huffmandeco: input bits must be 0 or 1", 0, 0, "huffmandeco", "", "numkit:huffmandeco:NonBit");
+    if (n > 0u) {
+        if (!comp.isNumeric() && !comp.isLogical())
+            throw Error("huffmandeco: encoded sequence must be numeric", 0, 0, "huffmandeco", "", "numkit:huffmandeco:NonBit");
+        detail::throwIfErr(
+            stem::comm::copy_huffman_digits(comp.viewDouble(scratch), bvec.as_mut_ref()),
+            "huffmandeco", "numkit:huffmandeco:NonBit",
+            "huffmandeco: input elements must be non-negative integers");
+    }
     auto symsRes = stem::comm::huffman_decode(bvec.as_ref(), fd.offsets.as_ref(), fd.bits.as_ref(), scratch.allocator());
     if (!symsRes.is_ok())
         throw Error("huffmandeco: bit stream cannot be decoded with this dictionary", 0, 0, "huffmandeco", "", "numkit:huffmandeco:Decode");
@@ -112,7 +153,7 @@ Value huffmandeco(const Value &comp, const Value &dict, keel::Allocator *mr)
     Value out = (m == 0u) ? Value::matrix(row ? 1u : 0u, row ? 0u : 1u, ValueType::DOUBLE, mr)
                           : Value::matrixUninit(row ? 1u : m, row ? m : 1u, ValueType::DOUBLE, mr);
     if (m > 0u) {
-        (void)stem::comm::huffman_unmap_symbols(sidx.as_ref(), fd.syms.as_ref(), {out.doubleDataMut(), m});
+        keel::discard(stem::comm::huffman_unmap_symbols(sidx.as_ref(), fd.syms.as_ref(), {out.doubleDataMut(), m}));
     }
     return out;
 }
@@ -167,10 +208,13 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
     const keel::usize n = sig.numel();
     const bool row = isRowVec(sig);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto partView = partition.viewDouble(scratch);
+    if (!stem::comm::is_strictly_increasing(partView))
+        throw Error("quantiz: partition must be strictly increasing", 0, 0, "quantiz", "", "numkit:quantiz:invalidPartition");
     keel::Array<keel::usize> idx(n, 0u, scratch.allocator());
 
     if (outs.size() <= 1u && codebook.isEmpty()) {
-        (void)stem::comm::quantiz_index(sig.viewDouble(scratch), partition.viewDouble(scratch), idx.as_mut_ref());
+        keel::discard(stem::comm::quantiz_index(sig.viewDouble(scratch), partView, idx.as_mut_ref()));
         if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
         return;
     }
@@ -179,10 +223,11 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
     if (codebook.numel() != partition.numel() + 1u)
         throw Error("quantiz: length(codebook) must equal length(partition) + 1", 0, 0, "quantiz", "", "numkit:quantiz:invalidCodebook");
 
-    Value quantv = (n == 0u) ? Value::matrix(row ? 1u : 0u, row ? 0u : 1u, ValueType::DOUBLE, mr)
-                             : Value::matrixUninit(row ? 1u : n, row ? n : 1u, ValueType::DOUBLE, mr);
+    const bool cbRow = isRowVec(codebook);
+    Value quantv = (n == 0u) ? Value::matrix(cbRow ? 1u : 0u, cbRow ? 0u : 1u, ValueType::DOUBLE, mr)
+                             : Value::matrixUninit(cbRow ? 1u : n, cbRow ? n : 1u, ValueType::DOUBLE, mr);
     const auto distRes = stem::comm::quantiz(
-        sig.viewDouble(scratch), partition.viewDouble(scratch), codebook.viewDouble(scratch),
+        sig.viewDouble(scratch), partView, codebook.viewDouble(scratch),
         idx.as_mut_ref(), {quantv.doubleDataMut(), n});
     const keel::f64 distor = distRes.is_ok() ? *distRes : keel::Limits<keel::f64>::quiet_nan();
     if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
@@ -193,8 +238,8 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
 void lloyds(const Value &training, const Value &initCodebook, const Value &tol, const Value &,
             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    if (training.numel() == 0u)
-        throw Error("lloyds: training set must be non-empty", 0, 0, "lloyds", "", "numkit:lloyds:EmptyTRAINING_SET");
+    if (!training.isNumeric() || training.numel() == 0u || !training.dims().isVector())
+        throw Error("lloyds: training set must be a non-empty vector", 0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
     const keel::f64 tolVal = !tol.isEmpty() ? tol.toScalar() : 1e-7;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto tv = training.viewDouble(scratch);
@@ -228,15 +273,14 @@ void dpcmenco(const Value &sig, const Value &codebook, const Value &partition, c
     if (predictor.numel() < 2u)
         throw Error("dpcm: predictor must have at least 2 elements", 0, 0, "dpcm", "", "numkit:dpcm:InvalidPredictor");
     const keel::usize n = sig.numel();
-    const bool row = isRowVec(sig);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> idx(n, 0u, scratch.allocator());
-    Value qerr = (n == 0u) ? Value::matrix(row ? 1u : 0u, row ? 0u : 1u, ValueType::DOUBLE, mr)
-                           : Value::matrixUninit(row ? 1u : n, row ? n : 1u, ValueType::DOUBLE, mr);
-    (void)stem::comm::dpcm_encode(sig.viewDouble(scratch), codebook.viewDouble(scratch),
+    Value qerr = (n == 0u) ? Value::matrix(1u, 0u, ValueType::DOUBLE, mr)
+                           : Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
+    keel::discard(stem::comm::dpcm_encode(sig.viewDouble(scratch), codebook.viewDouble(scratch),
                                   partition.viewDouble(scratch), predictor.viewDouble(scratch),
-                                  idx.as_mut_ref(), {qerr.doubleDataMut(), n}, scratch.allocator());
-    if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
+                                  idx.as_mut_ref(), {qerr.doubleDataMut(), n}, scratch.allocator()));
+    if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), true, mr);
     if (outs.size() >= 2u) outs[1] = keel::move(qerr);
 }
 
@@ -257,8 +301,8 @@ void dpcmdeco(const Value &indx, const Value &codebook, const Value &predictor,
     Value sig = Value::matrix(row ? 1u : n, row ? n : 1u, ValueType::DOUBLE, mr);
     Value qerr = Value::matrix(row ? 1u : n, row ? n : 1u, ValueType::DOUBLE, mr);
     if (n > 0u) {
-        (void)stem::comm::dpcm_decode(iv.as_ref(), codebook.viewDouble(scratch), predictor.viewDouble(scratch),
-                                      {sig.doubleDataMut(), n}, {qerr.doubleDataMut(), n}, scratch.allocator());
+        keel::discard(stem::comm::dpcm_decode(iv.as_ref(), codebook.viewDouble(scratch), predictor.viewDouble(scratch),
+                                      {sig.doubleDataMut(), n}, {qerr.doubleDataMut(), n}, scratch.allocator()));
     }
     if (!outs.empty()) outs[0] = keel::move(sig);
     if (outs.size() >= 2u) outs[1] = keel::move(qerr);
@@ -267,6 +311,8 @@ void dpcmdeco(const Value &indx, const Value &codebook, const Value &predictor,
 void dpcmopt(const Value &training, const Value &ord, const Value &ini,
              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    if (!training.isNumeric() || !training.dims().isVector())
+        throw Error("dpcmopt: training set must be a vector", 0, 0, "dpcmopt", "", "numkit:dpcmopt:InvalidInput");
     const keel::i32 ordVal = argcheck::expectedPositiveInteger(
         argcheck::expectedReal(ord, 2, "ord", "dpcmopt"), 2, "ord", "dpcmopt");
     if (ini.isEmpty() && outs.size() > 1u)

@@ -49,9 +49,9 @@ TEST_F(VitdecTest, K7RoundTrip)
 TEST_F(VitdecTest, Errors)
 {
     eval("t = poly2trellis(3, [6 7]);");
-    EXPECT_ANY_THROW(eval("vitdec([1 0 1 0], t, 5, 'trunc', 'soft');")); // soft deferred
-    EXPECT_ANY_THROW(eval("vitdec([1 0 1 0], t, 5, 'cont', 'hard');"));  // cont deferred
-    EXPECT_ANY_THROW(eval("vitdec([1 0 1], t, 5, 'trunc', 'hard');"));   // len % n != 0
+    EXPECT_ANY_THROW(eval("vitdec([1 0 1 0], t, 5, 'trunc', 'soft');"));       // soft missing nsdec
+    EXPECT_ANY_THROW(eval("[~, ~] = vitdec([1 0 1 0], t, 5, 'trunc', 'hard');")); // extra outs require 'cont'
+    EXPECT_ANY_THROW(eval("vitdec([1 0 1], t, 5, 'trunc', 'hard');"));         // len % n != 0
 }
 
 // Direct C++ API.

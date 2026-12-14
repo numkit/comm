@@ -17,7 +17,7 @@ class CommEqTest : public DualEngineTest
 
 TEST_P(CommEqTest, RcosdesignSymmetric)
 {
-    eval("h = rcosdesign(0.25, 6, 4);");
+    eval("h = rcosdesign(0.25, 6, 4, 'normal');");
     EXPECT_EQ(eval("h").numel(), 25u);  // span*sps + 1
     EXPECT_NEAR(evalScalar("max(abs(h - flip(h)))"), 0.0, 1e-12);  // linear-phase / symmetric
     EXPECT_NEAR(evalScalar("h(13)"), 0.5169570352, 1e-6);          // center tap

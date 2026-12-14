@@ -165,7 +165,20 @@ NUMKIT_COMM_API void install(PluginContext &ctx);
 /// @return      Time-domain OFDM samples.
 [[nodiscard]] NUMKIT_COMM_API Value ofdmmod(const Value &x, const Value &nfft, const Value &cplen, const Value &arg4 = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief OFDM demodulation (`ofdmdemod(y, nfft, cplen[, symoffset, ...])`).
+/// @brief OFDM demodulation (`[data, pilots] = ofdmdemod(y, nfft, cplen[, symoffset, ...])`).
+/// @param y          Received time-domain OFDM samples.
+/// @param nfft       FFT length.
+/// @param cplen      Cyclic prefix length.
+/// @param symOffset  Cyclic-prefix sampling offset (`cplen` default).
+/// @param arg5       Optional null/pilot/oversampling argument 5.
+/// @param arg6       Optional argument 6.
+/// @param arg7       Optional argument 7.
+/// @param arg8       Optional argument 8.
+/// @param outs       Output slice `[data[, pilots]]`.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_COMM_API void ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Value &symOffset, const Value &arg5, const Value &arg6, const Value &arg7, const Value &arg8, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
 /// @param y          Received time-domain OFDM samples.
 /// @param nfft       FFT length.
 /// @param cplen      Cyclic prefix length.
@@ -175,8 +188,23 @@ NUMKIT_COMM_API void install(PluginContext &ctx);
 /// @param arg7       Optional argument 7.
 /// @param arg8       Optional argument 8.
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
-/// @return           Demodulated frequency-domain grid.
-[[nodiscard]] NUMKIT_COMM_API Value ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Value &symOffset = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), keel::Allocator *mr = nullptr);
+/// @return           Demodulated frequency-domain data grid.
+[[nodiscard]] inline Value ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Value &symOffset = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), keel::Allocator *mr = nullptr) { Value o; ofdmdemod(y, nfft, cplen, symOffset, arg5, arg6, arg7, arg8, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
+
+/// @brief Typed multi-output @ref ofdmdemod returning `[data, pilots]`.
+/// @tparam N         Number of outputs (`N == 2`).
+/// @param y          Received time-domain OFDM samples.
+/// @param nfft       FFT length.
+/// @param cplen      Cyclic prefix length.
+/// @param symOffset  Cyclic-prefix sampling offset (`cplen` default).
+/// @param arg5       Optional argument 5.
+/// @param arg6       Optional argument 6.
+/// @param arg7       Optional argument 7.
+/// @param arg8       Optional argument 8.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+/// @return           Structured tuple `[data, pilots]`.
+template <keel::usize N> requires (N == 2u)
+[[nodiscard]] inline ValueOut<N> ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Value &symOffset = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), keel::Allocator *mr = nullptr) { Value b[N]; ofdmdemod(y, nfft, cplen, symOffset, arg5, arg6, arg7, arg8, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief Phase modulation (`pmmod(x, Fc, Fs, phasedev[, ini_phase])`).
 /// @param x         Real message signal.
@@ -290,19 +318,19 @@ NUMKIT_COMM_API void mskmod(const Value &x, const Value &nsamp, const Value &arg
 template <keel::usize N> requires (N == 2u)
 [[nodiscard]] inline ValueOut<N> mskmod(const Value &x, const Value &nsamp, const Value &arg3 = Value(), const Value &arg4 = Value(), keel::Allocator *mr = nullptr) { Value b[N]; mskmod(x, nsamp, arg3, arg4, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
-/// @brief Minimum-shift keying demodulation (`[z, phaseout] = mskdemod(y, nsamp[, dataenc[, ini_phase[, ini_state]]])`).
+/// @brief Minimum-shift keying demodulation (`[z, phaseout, state] = mskdemod(y, nsamp[, dataenc[, ini_phase[, ini_state]]])`).
 /// @param y      Complex MSK baseband signal.
-/// @param nsamp  Samples per symbol (`>= 1`).
+/// @param nsamp  Samples per symbol (`>= 2`).
 /// @param arg3   Encoding mode (`'diff'`/`'nondiff'`) or initial phase.
 /// @param arg4   Initial phase in radians.
 /// @param arg5   Optional initial state.
-/// @param outs   Output slice `[z[, phaseout]]`.
+/// @param outs   Output slice `[z[, phaseout[, state]]]`.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 NUMKIT_COMM_API void mskdemod(const Value &y, const Value &nsamp, const Value &arg3, const Value &arg4, const Value &arg5, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 
 /// @overload
 /// @param y      Complex MSK baseband signal.
-/// @param nsamp  Samples per symbol (`>= 1`).
+/// @param nsamp  Samples per symbol (`>= 2`).
 /// @param arg3   Encoding mode (`'diff'`/`'nondiff'`) or initial phase.
 /// @param arg4   Initial phase in radians.
 /// @param arg5   Optional initial state.
@@ -310,16 +338,16 @@ NUMKIT_COMM_API void mskdemod(const Value &y, const Value &nsamp, const Value &a
 /// @return       Demodulated binary bits.
 [[nodiscard]] inline Value mskdemod(const Value &y, const Value &nsamp, const Value &arg3 = Value(), const Value &arg4 = Value(), const Value &arg5 = Value(), keel::Allocator *mr = nullptr) { Value o; mskdemod(y, nsamp, arg3, arg4, arg5, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
 
-/// @brief Typed multi-output @ref mskdemod returning `[z, phaseout]`.
-/// @tparam N     Number of outputs (`N == 2`).
+/// @brief Typed multi-output @ref mskdemod returning `[z, phaseout]` or `[z, phaseout, state]`.
+/// @tparam N     Number of outputs (`2` or `3`).
 /// @param y      Complex MSK baseband signal.
-/// @param nsamp  Samples per symbol (`>= 1`).
+/// @param nsamp  Samples per symbol (`>= 2`).
 /// @param arg3   Encoding mode (`'diff'`/`'nondiff'`) or initial phase.
 /// @param arg4   Initial phase in radians.
 /// @param arg5   Optional initial state.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured tuple `[z, phaseout]`.
-template <keel::usize N> requires (N == 2u)
+/// @return       Structured tuple `[z, phaseout[, state]]`.
+template <keel::usize N> requires (N == 2u || N == 3u)
 [[nodiscard]] inline ValueOut<N> mskdemod(const Value &y, const Value &nsamp, const Value &arg3 = Value(), const Value &arg4 = Value(), const Value &arg5 = Value(), keel::Allocator *mr = nullptr) { Value b[N]; mskdemod(y, nsamp, arg3, arg4, arg5, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief General constellation modulation (`genqammod(x, const[, ...])`).
@@ -398,14 +426,34 @@ template <keel::usize N> requires (N == 2u)
 /// @return      Real or complex Gaussian noise matrix.
 [[nodiscard]] NUMKIT_COMM_API Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4 = Value(), const Value &arg5 = Value(), const Value &arg6 = Value(), const Value &arg7 = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
 
-/// @brief Pass binary data through a binary symmetric channel (`bsc(data, p[, state])`).
+/// @brief Pass binary data through a binary symmetric channel (`[ndata, err] = bsc(data, p[, state])`).
+/// @param data   Binary input array (`0`/`1`).
+/// @param p      Bit flip probability in `[0, 1]`.
+/// @param state  Optional seed/state argument.
+/// @param rng    Random stream context (`nullptr` resolves to standalone default).
+/// @param outs   Output slice `[ndata[, err]]`.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_COMM_API void bsc(const Value &data, const Value &p, const Value &state, sys::RngContext *rng, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
 /// @param data   Binary input array (`0`/`1`).
 /// @param p      Bit flip probability in `[0, 1]`.
 /// @param state  Optional seed/state argument.
 /// @param rng    Random stream context (`nullptr` resolves to standalone default).
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Binary output array.
-[[nodiscard]] NUMKIT_COMM_API Value bsc(const Value &data, const Value &p, const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr);
+[[nodiscard]] inline Value bsc(const Value &data, const Value &p, const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr) { Value o; bsc(data, p, state, rng, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
+
+/// @brief Typed multi-output @ref bsc returning `[ndata, err]`.
+/// @tparam N     Number of outputs (`N == 2`).
+/// @param data   Binary input array (`0`/`1`).
+/// @param p      Bit flip probability in `[0, 1]`.
+/// @param state  Optional seed/state argument.
+/// @param rng    Random stream context (`nullptr` resolves to standalone default).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+/// @return       Structured tuple `[ndata, err]`.
+template <keel::usize N> requires (N == 2u)
+[[nodiscard]] inline ValueOut<N> bsc(const Value &data, const Value &p, const Value &state = Value(), sys::RngContext *rng = nullptr, keel::Allocator *mr = nullptr) { Value b[N]; bsc(data, p, state, rng, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief Standard Gaussian Q-function (`qfunc(x)`).
 /// @param x   Real numeric array or scalar.
@@ -427,14 +475,34 @@ template <keel::usize N> requires (N == 2u)
 /// @return    Marcum `Q_m(a, b)`.
 [[nodiscard]] NUMKIT_COMM_API Value marcumq(const Value &a, const Value &b, const Value &m = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Analytical BER in AWGN (`berawgn(EbNo, modtype, M[, ...])`).
+/// @brief Analytical BER/SER in AWGN (`[ber, ser] = berawgn(EbNo, modtype, ...)`).
 /// @param ebNo     Bit-energy-to-noise ratio array in dB.
-/// @param modType  Modulation type (`'psk'`, `'qam'`, `'pam'`, `'fsk'`, `'dpsk'`).
-/// @param m        Modulation order.
+/// @param modType  Modulation type (`'psk'`, `'oqpsk'`, `'dpsk'`, `'pam'`, `'qam'`, `'fsk'`, `'msk'`, `'cpfsk'`).
+/// @param m        Modulation order or option flag.
+/// @param opts     Trailing modulation option arguments.
+/// @param outs     Output slice `[ber[, ser]]`.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_COMM_API void berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param ebNo     Bit-energy-to-noise ratio array in dB.
+/// @param modType  Modulation type string.
+/// @param m        Modulation order or option flag.
 /// @param opts     Trailing modulation option arguments.
 /// @param mr       Memory resource for output allocation (`nullptr` for process default).
 /// @return         Theoretical bit error probability.
-[[nodiscard]] NUMKIT_COMM_API Value berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+[[nodiscard]] inline Value berawgn(const Value &ebNo, const Value &modType, const Value &m = Value(), keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) { Value o; berawgn(ebNo, modType, m, opts, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
+
+/// @brief Typed multi-output @ref berawgn returning `[ber, ser]`.
+/// @tparam N       Number of outputs (`N == 2`).
+/// @param ebNo     Bit-energy-to-noise ratio array in dB.
+/// @param modType  Modulation type string.
+/// @param m        Modulation order or option flag.
+/// @param opts     Trailing modulation option arguments.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+/// @return         Structured tuple `[ber, ser]`.
+template <keel::usize N> requires (N == 2u)
+[[nodiscard]] inline ValueOut<N> berawgn(const Value &ebNo, const Value &modType, const Value &m = Value(), keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) { Value b[N]; berawgn(ebNo, modType, m, opts, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief Equivalent noise bandwidth (`noisebw(num, den, Nsamp, Fs)`).
 /// @param num    Filter numerator polynomial.
@@ -561,15 +629,15 @@ NUMKIT_COMM_API void biterr(const Value &x, const Value &y, const Value &k, cons
 /// @return     Total bit error count.
 [[nodiscard]] inline Value biterr(const Value &x, const Value &y, const Value &k = Value(), const Value &flg = Value(), keel::Allocator *mr = nullptr) { Value o; biterr(x, y, k, flg, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
 
-/// @brief Typed multi-output @ref biterr returning `[num, ratio]`.
-/// @tparam N   Number of outputs (`N == 2`).
+/// @brief Typed multi-output @ref biterr returning `[num, ratio[, loc]]`.
+/// @tparam N   Number of outputs (`N == 2 || N == 3`).
 /// @param x    First non-negative integer array.
 /// @param y    Second non-negative integer array.
 /// @param k    Optional bits per symbol.
 /// @param flg  Optional comparison dimension flag.
 /// @param mr   Memory resource for output allocation (`nullptr` for process default).
-/// @return     Structured tuple `[num, ratio]`.
-template <keel::usize N> requires (N == 2u)
+/// @return     Structured tuple `[num, ratio[, loc]]`.
+template <keel::usize N> requires (N == 2u || N == 3u)
 [[nodiscard]] inline ValueOut<N> biterr(const Value &x, const Value &y, const Value &k = Value(), const Value &flg = Value(), keel::Allocator *mr = nullptr) { Value b[N]; biterr(x, y, k, flg, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief Symbol error count and SER (`[num, ratio] = symerr(x, y[, flg])`).
@@ -588,14 +656,14 @@ NUMKIT_COMM_API void symerr(const Value &x, const Value &y, const Value &flg, ke
 /// @return     Symbol error count(s).
 [[nodiscard]] inline Value symerr(const Value &x, const Value &y, const Value &flg = Value(), keel::Allocator *mr = nullptr) { Value o; symerr(x, y, flg, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
 
-/// @brief Typed multi-output @ref symerr returning `[num, ratio]`.
-/// @tparam N   Number of outputs (`N == 2`).
+/// @brief Typed multi-output @ref symerr returning `[num, ratio[, loc]]`.
+/// @tparam N   Number of outputs (`N == 2 || N == 3`).
 /// @param x    First symbol array.
 /// @param y    Second symbol array.
 /// @param flg  Comparison mode.
 /// @param mr   Memory resource for output allocation (`nullptr` for process default).
-/// @return     Structured tuple `[num, ratio]`.
-template <keel::usize N> requires (N == 2u)
+/// @return     Structured tuple `[num, ratio[, loc]]`.
+template <keel::usize N> requires (N == 2u || N == 3u)
 [[nodiscard]] inline ValueOut<N> symerr(const Value &x, const Value &y, const Value &flg = Value(), keel::Allocator *mr = nullptr) { Value b[N]; symerr(x, y, flg, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief Mu-law / A-law nonlinear companding (`compand(in, param, V[, method])`).
@@ -896,17 +964,53 @@ template <keel::usize N> requires (N == 2u)
 /// @return                    Trellis structure.
 [[nodiscard]] NUMKIT_COMM_API Value poly2trellis(const Value &constraintLength, const Value &codeGenerator, const Value &feedbackConnection = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Convolutional encoder (`convenc(msg, trellis[, puncpat[, initState]])`).
+/// @brief Convolutional encoder (`[code, fstate] = convenc(msg, trellis[, puncpat[, initState]])`).
 /// @param msg        Binary input message vector.
 /// @param trellis    Trellis structure.
-/// @param puncPat    Optional puncture pattern (unsupported if nonempty).
+/// @param puncPat    Optional puncture pattern.
+/// @param initState  Optional initial encoder state.
+/// @param outs       Output slice `[code[, fstate]]`.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_COMM_API void convenc(const Value &msg, const Value &trellis, const Value &puncPat, const Value &initState, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param msg        Binary input message vector.
+/// @param trellis    Trellis structure.
+/// @param puncPat    Optional puncture pattern.
 /// @param initState  Optional initial encoder state.
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
 /// @return           Encoded binary bit stream.
-[[nodiscard]] NUMKIT_COMM_API Value convenc(const Value &msg, const Value &trellis, const Value &puncPat = Value(), const Value &initState = Value(), keel::Allocator *mr = nullptr);
+[[nodiscard]] inline Value convenc(const Value &msg, const Value &trellis, const Value &puncPat = Value(), const Value &initState = Value(), keel::Allocator *mr = nullptr) { Value o; convenc(msg, trellis, puncPat, initState, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
 
-/// @brief Hard/soft-decision Viterbi decoder (`vitdec(code, trellis, tblen, opmode, dectype[, ...])`).
-/// @param code     Encoded bit vector.
+/// @brief Typed multi-output @ref convenc returning `[code, fstate]`.
+/// @tparam N         Number of outputs (`N == 2`).
+/// @param msg        Binary input message vector.
+/// @param trellis    Trellis structure.
+/// @param puncPat    Optional puncture pattern.
+/// @param initState  Optional initial encoder state.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+/// @return           Structured tuple `[code, fstate]`.
+template <keel::usize N> requires (N == 2u)
+[[nodiscard]] inline ValueOut<N> convenc(const Value &msg, const Value &trellis, const Value &puncPat = Value(), const Value &initState = Value(), keel::Allocator *mr = nullptr) { Value b[N]; convenc(msg, trellis, puncPat, initState, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
+
+/// @brief Hard/soft/unquant Viterbi decoder (`[dec[, metric, states, inputs]] = vitdec(code, trellis, tblen, opmode, dectype[, ...])`).
+/// @param code     Encoded symbol/LLR vector.
+/// @param trellis  Trellis structure.
+/// @param tblen    Traceback depth (`>= 1`).
+/// @param opMode   Operation mode (`'cont'`, `'trunc'`, `'term'`).
+/// @param decType  Decision type (`'hard'`, `'soft'`, `'unquant'`).
+/// @param arg6     Optional argument 6 (`nsdec` or `puncpat`).
+/// @param arg7     Optional argument 7.
+/// @param arg8     Optional argument 8.
+/// @param arg9     Optional argument 9.
+/// @param arg10    Optional argument 10.
+/// @param arg11    Optional argument 11.
+/// @param outs     Output slice `[dec[, metric, states, inputs]]`.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_COMM_API void vitdec(const Value &code, const Value &trellis, const Value &tblen, const Value &opMode, const Value &decType, const Value &arg6, const Value &arg7, const Value &arg8, const Value &arg9, const Value &arg10, const Value &arg11, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param code     Encoded bit/soft vector.
 /// @param trellis  Trellis structure.
 /// @param tblen    Traceback depth (`>= 1`).
 /// @param opMode   Operation mode (`'cont'`, `'trunc'`, `'term'`).
@@ -919,13 +1023,45 @@ template <keel::usize N> requires (N == 2u)
 /// @param arg11    Optional argument 11.
 /// @param mr       Memory resource for output allocation (`nullptr` for process default).
 /// @return         Decoded binary bit stream.
-[[nodiscard]] NUMKIT_COMM_API Value vitdec(const Value &code, const Value &trellis, const Value &tblen, const Value &opMode, const Value &decType, const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), const Value &arg9 = Value(), const Value &arg10 = Value(), const Value &arg11 = Value(), keel::Allocator *mr = nullptr);
+[[nodiscard]] inline Value vitdec(const Value &code, const Value &trellis, const Value &tblen, const Value &opMode, const Value &decType, const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), const Value &arg9 = Value(), const Value &arg10 = Value(), const Value &arg11 = Value(), keel::Allocator *mr = nullptr) { Value o; vitdec(code, trellis, tblen, opMode, decType, arg6, arg7, arg8, arg9, arg10, arg11, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
 
-/// @brief Validate convolutional trellis structure (`istrellis(t)`).
+/// @brief Typed multi-output @ref vitdec returning continuous state outputs.
+/// @tparam N       Number of outputs (`2 <= N <= 4`).
+/// @param code     Encoded bit/soft vector.
+/// @param trellis  Trellis structure.
+/// @param tblen    Traceback depth (`>= 1`).
+/// @param opMode   Operation mode (`'cont'`).
+/// @param decType  Decision type (`'hard'`, `'soft'`, `'unquant'`).
+/// @param arg6     Optional argument 6.
+/// @param arg7     Optional argument 7.
+/// @param arg8     Optional argument 8.
+/// @param arg9     Optional argument 9.
+/// @param arg10    Optional argument 10.
+/// @param arg11    Optional argument 11.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+/// @return         Structured tuple `[dec, metric, states, inputs]`.
+template <keel::usize N> requires (N >= 2u && N <= 4u)
+[[nodiscard]] inline ValueOut<N> vitdec(const Value &code, const Value &trellis, const Value &tblen, const Value &opMode, const Value &decType, const Value &arg6 = Value(), const Value &arg7 = Value(), const Value &arg8 = Value(), const Value &arg9 = Value(), const Value &arg10 = Value(), const Value &arg11 = Value(), keel::Allocator *mr = nullptr) { Value b[N]; vitdec(code, trellis, tblen, opMode, decType, arg6, arg7, arg8, arg9, arg10, arg11, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
+
+/// @brief Validate convolutional trellis structure (`[ok, err] = istrellis(t)`).
+/// @param trellis  Candidate trellis structure.
+/// @param outs     Output slice `[ok[, errMsg]]`.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_COMM_API void istrellis(const Value &trellis, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
 /// @param trellis  Candidate trellis structure.
 /// @param mr       Memory resource for output allocation (`nullptr` for process default).
 /// @return         Logical scalar `true` if \p trellis is a valid trellis struct.
-[[nodiscard]] NUMKIT_COMM_API Value istrellis(const Value &trellis, keel::Allocator *mr = nullptr);
+[[nodiscard]] inline Value istrellis(const Value &trellis, keel::Allocator *mr = nullptr) { Value o; istrellis(trellis, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
+
+/// @brief Typed multi-output @ref istrellis returning `[ok, errMsg]`.
+/// @tparam N       Number of outputs (`N == 2`).
+/// @param trellis  Candidate trellis structure.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+/// @return         Structured tuple `[ok, errMsg]`.
+template <keel::usize N> requires (N == 2u)
+[[nodiscard]] inline ValueOut<N> istrellis(const Value &trellis, keel::Allocator *mr = nullptr) { Value b[N]; istrellis(trellis, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 /// @brief Systematic generator / parity-check matrix duality (`gen2par(mat)`).
 /// @param mat  Binary systematic matrix (`G` or `H`).
@@ -1050,8 +1186,8 @@ NUMKIT_COMM_API void decode(const Value &code, const Value &n, const Value &k, c
 /// @return        Decoded message matrix/vector.
 [[nodiscard]] inline Value decode(const Value &code, const Value &n, const Value &k, const Value &method = Value(), const Value &opt = Value(), const Value &trt = Value(), keel::Allocator *mr = nullptr) { Value o; decode(code, n, k, method, opt, trt, keel::MutArrayRef<Value>(&o, 1u), mr); return o; }
 
-/// @brief Typed multi-output @ref decode returning `[msg, err]`.
-/// @tparam N      Number of outputs (`N == 2`).
+/// @brief Typed multi-output @ref decode returning `[msg, err[, ccode]]`.
+/// @tparam N      Number of outputs (`2 <= N <= 3`).
 /// @param code    Received binary codeword matrix or vector.
 /// @param n       Codeword length.
 /// @param k       Message length.
@@ -1059,8 +1195,8 @@ NUMKIT_COMM_API void decode(const Value &code, const Value &n, const Value &k, c
 /// @param opt     Optional parity/generator/polynomial argument.
 /// @param trt     Optional truth table.
 /// @param mr      Memory resource for output allocation (`nullptr` for process default).
-/// @return        Structured tuple `[msg, err]`.
-template <keel::usize N> requires (N == 2u)
+/// @return        Structured tuple `[msg, err[, ccode]]`.
+template <keel::usize N> requires (N >= 2u && N <= 3u)
 [[nodiscard]] inline ValueOut<N> decode(const Value &code, const Value &n, const Value &k, const Value &method = Value(), const Value &opt = Value(), const Value &trt = Value(), keel::Allocator *mr = nullptr) { Value b[N]; decode(code, n, k, method, opt, trt, keel::MutArrayRef<Value>(b, N), mr); return moveValueOut<N>(b); }
 
 // ── RF Impairments, Visualization & System Object Constructors ───────────────

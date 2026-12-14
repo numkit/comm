@@ -20,6 +20,7 @@
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/arg_parser.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/value.hpp>
@@ -81,6 +82,16 @@ inline void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize,
     return keel::as<keel::i32>(keel::round_i64(v));
 }
 
+[[nodiscard]] inline keel::usize nonNegInt(const Value &v, keel::i32 pos, const char *name, const char *fn)
+{
+    const keel::i32 iv = argcheck::expectedInteger(
+        argcheck::expectedReal(v, pos, name, fn), pos, name, fn);
+    if (iv < 0)
+        throw Error(keel::format("{}: {} must be a non-negative integer", fn, name),
+                    0, 0, fn, "", keel::format("numkit:{}:negArg", fn));
+    return keel::as<keel::usize>(iv);
+}
+
 inline void throwIfErr(keel::Error err, const char *fn, const char *id, const char *msg)
 {
     if (!err.is_ok()) throw Error(msg, 0, 0, fn, "", id);
@@ -131,5 +142,42 @@ inline bool callPlotExt(PluginContext *ctx, keel::StringRef name, keel::ArrayRef
 void registerCommModClasses(PluginContext &ctx);
 void registerCommFilterClasses(PluginContext &ctx);
 void registerCommSyncClasses(PluginContext &ctx);
+
+// M01 shared helpers (implemented in modulation_helpers.cpp)
+enum class DemodOutKind : keel::u8 {
+    Integer = 0,
+    Bit = 1,
+    Llr = 2,
+    ApproxLlr = 3,
+};
+
+struct ModNvOpts {
+    bool bitInput = false;
+    bool unitAvgPower = false;
+    bool hasOutType = false;
+    ValueType outType = ValueType::COMPLEX;
+};
+
+struct DemodNvOpts {
+    DemodOutKind outKind = DemodOutKind::Integer;
+    bool unitAvgPower = false;
+    keel::f64 noiseVar = 1.0;
+    bool hasOutType = false;
+    ValueType outType = ValueType::DOUBLE;
+    bool outTypeFullPrec = false;
+};
+
+[[nodiscard]] stem::comm::SymbolOrder parseSymbolOrderStrict(keel::StringRef s, const char *fn);
+[[nodiscard]] inline bool isSinglePrecision(const Value &v) noexcept
+{
+    return v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE;
+}
+[[nodiscard]] Value castOutputDataType(const Value &v, ValueType target, keel::Allocator *mr);
+[[nodiscard]] keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn);
+void parseModNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, bool allowOutDt, ModNvOpts &out);
+void parseDemodNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, DemodNvOpts &out);
+[[nodiscard]] Value packBits2D(const Value &bits, keel::usize bps, const char *fn, keel::Allocator *mr);
+[[nodiscard]] Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation,
+                                       const DemodNvOpts &opts, const char *fn, keel::Allocator *mr);
 
 } // namespace numkit::comm::detail

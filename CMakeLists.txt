@@ -109,6 +109,8 @@ set(COMM_SOURCES
     src/eq.cpp
     src/modulation_analog.cpp
     src/modulation_constellation.cpp
+    src/modulation_helpers.cpp
+    src/modulation_ofdm.cpp
     src/modulation_psk_qam.cpp
     src/module.cpp
     src/source_coding.cpp

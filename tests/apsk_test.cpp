@@ -52,8 +52,8 @@ TEST_F(ApskTest, DefaultPhaseOffsetIsPiOverM)
 
 TEST_F(ApskTest, SimpleQpskRingOnly)
 {
-    // M = [4], r = [1] -> standard QPSK at pi/4 + k*pi/2.
-    eval("y = apskmod((0:3)', 4, 1, pi/4, (0:3));");
+    // Two equal rings M = [4, 4], r = [1, 2] -> inner ring at pi/4 + k*pi/2.
+    eval("y = apskmod((0:7)', [4, 4], [1, 2], pi/4, (0:7));");
     EXPECT_NEAR(evalScalar("real(y(1))"),  0.7071067811865476, 1e-12);
     EXPECT_NEAR(evalScalar("real(y(2))"), -0.7071067811865475, 1e-12);
 }
@@ -72,7 +72,7 @@ TEST_F(ApskTest, NearestNeighborDemod)
 
 TEST_F(ApskTest, ShapePreserved)
 {
-    eval("y = apskmod([0 1; 2 3], 4, 1, pi/4, (0:3));");
+    eval("y = apskmod([0 1; 2 3], [4, 4], [1, 2], pi/4, (0:7));");
     EXPECT_EQ(static_cast<int>(evalScalar("size(y, 1)")), 2);
     EXPECT_EQ(static_cast<int>(evalScalar("size(y, 2)")), 2);
 }
