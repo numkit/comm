@@ -4,6 +4,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -63,8 +64,8 @@ bool checkTrellisDetail(const Value &t, keel::Allocator *alloc, TrellisBuffers *
         return fail("Trellis nextStates and outputs dimensions must equal [numStates, numInputSymbols].");
 
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    auto nsView = nsV->viewDouble(scratch);
-    auto ouView = ouV->viewDouble(scratch);
+    auto nsView = coerce::viewDouble(*nsV, scratch);
+    auto ouView = coerce::viewDouble(*ouV, scratch);
     if (!stem::comm::validate_trellis_tables(nsView, ouView, sn, ou))
         return fail("Trellis nextStates or outputs entries are out of valid range.");
 
@@ -104,7 +105,7 @@ keel::Array<keel::u8> toBinaryU8(const Value &v, const char *who, const char *id
 {
     if (!v.isNumeric() && !v.isLogical())
         throw Error(keel::format("{}: expected numeric or logical binary input", who), 0, 0, who, "", id);
-    auto dv = v.viewDouble(scratch);
+    auto dv = coerce::viewDouble(v, scratch);
     if (!stem::comm::validate_binary_01(dv))
         throw Error(keel::format("{}: input elements must be 0 or 1", who), 0, 0, who, "", id);
     keel::Array<keel::u8> bits(v.numel(), 0u, scratch.allocator());
@@ -152,7 +153,7 @@ Value u32MatToValue(keel::MatRef<T> m, keel::Allocator *mr)
     Value out = Value::matrix(m.rows(), m.cols(), ValueType::DOUBLE, mr);
     if (m.size() > 0u)
         keel::vmath::convert(keel::ArrayRef<T>(m.data(), m.size()),
-                             keel::MutArrayRef<keel::f64>(out.doubleDataMut(), m.size()));
+                             keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), m.size()));
     return out;
 }
 
@@ -176,13 +177,13 @@ Value poly2trellis(const Value &constraintLength, const Value &codeGenerator,
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:feedback");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto kView = constraintLength.viewDouble(scratch);
+    auto kView = coerce::viewDouble(constraintLength, scratch);
     if (!stem::comm::all_finite_integers_in_range(kView, 1.0, 30.0))
         throw Error("poly2trellis: ConstraintLength entries must be positive integers",
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:K");
     keel::Array<keel::i32> kArr = detail::toInt32Scratch(constraintLength, scratch);
 
-    auto cgView = codeGenerator.viewDouble(scratch);
+    auto cgView = coerce::viewDouble(codeGenerator, scratch);
     if (!stem::comm::validate_nonneg_integers(cgView))
         throw Error("poly2trellis: CodeGenerator entries must be non-negative octal integers",
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:octal");
@@ -192,7 +193,7 @@ Value poly2trellis(const Value &constraintLength, const Value &codeGenerator,
 
     keel::Array<keel::u64> fbArr(scratch.allocator());
     if (!feedbackConnection.isEmpty()) {
-        auto fbView = feedbackConnection.viewDouble(scratch);
+        auto fbView = coerce::viewDouble(feedbackConnection, scratch);
         if (!stem::comm::validate_nonneg_integers(fbView))
             throw Error("poly2trellis: FeedbackConnection entries must be non-negative octal integers",
                         0, 0, "poly2trellis", "", "numkit:poly2trellis:feedback");
@@ -326,7 +327,7 @@ void vitdec(const Value &code, const Value &trellis, const Value &tblen, const V
 
     if (!code.isEmpty() && ((!code.isNumeric() && !code.isLogical()) || code.isComplex() || !code.dims().isVector()))
         throw Error("vitdec: code must be a real numeric or logical vector", 0, 0, "vitdec", "", "numkit:vitdec:code");
-    auto codeView = code.viewDouble(scratch);
+    auto codeView = coerce::viewDouble(code, scratch);
     if (dt == stem::comm::VitDecType::Hard && !stem::comm::validate_binary_01(codeView))
         throw Error("vitdec: hard-decision code must contain binary 0/1 elements", 0, 0, "vitdec", "", "numkit:vitdec:hard");
     if (dt == stem::comm::VitDecType::Soft) {
@@ -359,9 +360,9 @@ void vitdec(const Value &code, const Value &trellis, const Value &tblen, const V
             !iiV->isNumeric() || iiV->dims().rows() != tb.numStates || iiV->dims().cols() != tblenVal)
             throw Error("vitdec: initial metric/states/inputs dimensions do not match trellis and tblen",
                         0, 0, "vitdec", "", "numkit:vitdec:initdims");
-        auto imv = imV->viewDouble(scratch);
-        auto isv = isV->viewDouble(scratch);
-        auto iiv = iiV->viewDouble(scratch);
+        auto imv = coerce::viewDouble(*imV, scratch);
+        auto isv = coerce::viewDouble(*isV, scratch);
+        auto iiv = coerce::viewDouble(*iiV, scratch);
         if (!stem::comm::all_finite(imv) ||
             !stem::comm::all_finite_integers_in_range(isv, 0.0, keel::as<keel::f64>(tb.numStates - 1u)) ||
             !stem::comm::all_finite_integers_in_range(iiv, 0.0, keel::as<keel::f64>(tb.numInputSymbols - 1u)))

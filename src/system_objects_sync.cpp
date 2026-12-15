@@ -4,6 +4,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -40,7 +41,7 @@ keel::Array<keel::u8> parseCrcPolyVal(const Value &v, keel::Allocator *alloc)
         return keel::Array<keel::u8>(alloc);
     }
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    auto res = stem::comm::crc_parse_poly_numeric(v.viewDouble(scratch), alloc);
+    auto res = stem::comm::crc_parse_poly_numeric(coerce::viewDouble(v, scratch), alloc);
     if (res.is_ok()) return keel::move(*res);
     return keel::Array<keel::u8>(alloc);
 }
@@ -70,14 +71,14 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
     const bool isLog = x.isLogical();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto inBits = x.viewLogicalBytes(scratch);
+    const auto inBits = coerce::viewLogicalBytes(x, scratch);
     if (!p.isDetector) {
         const keel::usize outLen = n + deg;
         keel::Array<keel::u8> outBits(outLen, 0u, scratch.allocator());
         if (outLen > 0u) keel::discard(stem::comm::crc_generate(inBits, p.poly.as_ref(), outBits.as_mut_ref(), scratch.allocator()));
         if (isLog) {
             Value y = Value::matrix(outLen, 1, ValueType::LOGICAL, mr);
-            if (outLen > 0u) keel::copy_n(outBits.data(), outLen, y.logicalDataMut());
+            if (outLen > 0u) keel::copy_n(outBits.data(), outLen, y.logicalSpanMut().data());
             outs[0] = keel::move(y);
         } else {
             outs[0] = numkit::fromVectorDouble(outBits.as_ref(), false, mr);
@@ -94,7 +95,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
     keel::discard(stem::comm::crc_detect(inBits, p.poly.as_ref(), msgBits.as_mut_ref(), errFlag, scratch.allocator()));
     if (isLog) {
         Value y = Value::matrix(msgLen, 1, ValueType::LOGICAL, mr);
-        if (msgLen > 0u) keel::copy_n(msgBits.data(), msgLen, y.logicalDataMut());
+        if (msgLen > 0u) keel::copy_n(msgBits.data(), msgLen, y.logicalSpanMut().data());
         outs[0] = keel::move(y);
     } else {
         outs[0] = numkit::fromVectorDouble(msgBits.as_ref(), false, mr);
@@ -149,12 +150,12 @@ void ofdmApplyArgs(OfdmPayload &p, keel::ArrayRef<Value> args)
                   if (k.equals_ignore_ascii_case("FFTLength")) pl.fftLength = keel::max(2, detail::roundI32(val.toScalar()));
                   else if (k.equals_ignore_ascii_case("NumGuardBandCarriers") && val.numel() >= 2u) {
                       keel::ArenaTemp s = keel::get_scratch();
-                      const auto dv = val.viewDouble(s);
+                      const auto dv = coerce::viewDouble(val, s);
                       pl.guardLeft = keel::max(0, detail::roundI32(dv[0]));
                       pl.guardRight = keel::max(0, detail::roundI32(dv[1]));
                   } else if (k.equals_ignore_ascii_case("CyclicPrefixLength")) {
                       keel::ArenaTemp s = keel::get_scratch();
-                      pl.cpLength = keel::max(0, detail::roundI32(val.viewDouble(s)[0]));
+                      pl.cpLength = keel::max(0, detail::roundI32(coerce::viewDouble(val, s)[0]));
                   } else if (k.equals_ignore_ascii_case("NumSymbols")) {
                       pl.numSymbols = keel::max(1, detail::roundI32(val.toScalar()));
                   } else if (k.equals_ignore_ascii_case("InsertDCNull") || k.equals_ignore_ascii_case("RemoveDCCarrier")) {
@@ -197,8 +198,8 @@ BuiltinClass makeOfdmClass(const char *clsName, bool isDemod)
         if (name.equals_ignore_ascii_case("InsertDCNull") || name.equals_ignore_ascii_case("RemoveDCCarrier")) { out = Value::logicalScalar(p.insertDCNull, mr); return true; }
         if (name.equals_ignore_ascii_case("NumGuardBandCarriers")) {
             Value g = Value::matrix(2, 1, ValueType::DOUBLE, mr);
-            g.doubleDataMut()[0] = keel::as<keel::f64>(p.guardLeft);
-            g.doubleDataMut()[1] = keel::as<keel::f64>(p.guardRight);
+            g.dataMut<keel::f64>()[0] = keel::as<keel::f64>(p.guardLeft);
+            g.dataMut<keel::f64>()[1] = keel::as<keel::f64>(p.guardRight);
             out = keel::move(g);
             return true;
         }
@@ -245,9 +246,9 @@ void constDiagApplyKV(ConstellationPayload &p, keel::StringRef k, const Value &v
     else if (k.equals_ignore_ascii_case("Name")) p.name = val.toString();
     else if (k.equals_ignore_ascii_case("Title")) p.title = val.toString();
     else if (k.equals_ignore_ascii_case("ShowGrid")) p.showGrid = val.toBool();
-    else if (k.equals_ignore_ascii_case("Position")) p.position = val.toDoubleArray(p.position.allocator());
-    else if (k.equals_ignore_ascii_case("XLimits")) p.xLimits = val.toDoubleArray(p.xLimits.allocator());
-    else if (k.equals_ignore_ascii_case("YLimits")) p.yLimits = val.toDoubleArray(p.yLimits.allocator());
+    else if (k.equals_ignore_ascii_case("Position")) p.position = coerce::toDoubleArray(val, p.position.allocator());
+    else if (k.equals_ignore_ascii_case("XLimits")) p.xLimits = coerce::toDoubleArray(val, p.xLimits.allocator());
+    else if (k.equals_ignore_ascii_case("YLimits")) p.yLimits = coerce::toDoubleArray(val, p.yLimits.allocator());
 }
 
 void constDiagStepImpl(Value &, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value> outs, CallContext &)
@@ -342,14 +343,14 @@ void symSyncStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargou
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::c64> syms(scratch.allocator());
     keel::Array<keel::f64> tErr(scratch.allocator());
-    keel::discard(stem::comm::symbol_sync_step(x.viewComplex(scratch), p.sps, p.dampingFactor, p.normLoopBw,
+    keel::discard(stem::comm::symbol_sync_step(coerce::viewComplex(x, scratch), p.sps, p.dampingFactor, p.normLoopBw,
                                        p.detectorGain, isGardner, p.st, syms, wantErr ? &tErr : nullptr));
     const keel::usize ns = syms.size();
     if (x.isComplex()) {
         outs[0] = fromBuffer(Dims{ns, 1u}, syms.as_ref(), ValueType::COMPLEX, mr);
     } else {
         Value y = Value::matrix(ns, 1u, ValueType::DOUBLE, mr);
-        if (ns > 0u) keel::vmath::real(syms.as_ref(), keel::MutArrayRef<keel::f64>(y.doubleDataMut(), ns));
+        if (ns > 0u) keel::vmath::real(syms.as_ref(), keel::MutArrayRef<keel::f64>(y.dataMut<keel::f64>(), ns));
         outs[0] = keel::move(y);
     }
     if (wantErr) outs[1] = numkit::fromVectorDouble(tErr.as_ref(), false, mr);

@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -73,7 +74,7 @@ Value bit2int(const Value &x, const Value &n, const Value &msbFirst, const Value
     keel::Array<keel::f64> outBuf(outRows * cols, 0.0, scratch.allocator());
     detail::throwIfErr(
         stem::comm::bit_to_int_2d(
-            keel::MatRef<keel::f64>(x.viewDouble(scratch), rows, cols),
+            keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), rows, cols),
             nVal, msb, isSigned,
             keel::MutMatRef<keel::f64>({outBuf.data(), outRows * cols}, outRows, cols)),
         "bit2int", "numkit:bit2int:BadBits", "bit2int: input elements must be 0 or 1");
@@ -102,7 +103,7 @@ Value int2bit(const Value &x, const Value &n, const Value &msbFirst, keel::Alloc
     keel::Array<keel::f64> outBuf(outRows * cols, 0.0, scratch.allocator());
     detail::throwIfErr(
         stem::comm::int_to_bit_2d(
-            keel::MatRef<keel::f64>(x.viewDouble(scratch), rows, cols),
+            keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), rows, cols),
             nVal, msb,
             keel::MutMatRef<keel::f64>({outBuf.data(), outRows * cols}, outRows, cols)),
         "int2bit", "numkit:int2bit:BadInt", "int2bit: input elements must be finite integers");
@@ -128,8 +129,8 @@ Value bi2de(const Value &b, const Value &arg2, const Value &arg3, keel::Allocato
     if (rows == 0u) return out;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     detail::throwIfErr(
-        stem::comm::bi2de_2d(keel::MatRef<keel::f64>(b.viewDouble(scratch), rows, cols),
-                             base, msb, {out.doubleDataMut(), rows}),
+        stem::comm::bi2de_2d(keel::MatRef<keel::f64>(coerce::viewDouble(b, scratch), rows, cols),
+                             base, msb, {out.dataMut<keel::f64>(), rows}),
         "bi2de", "numkit:bi2de:OutOfRange", "bi2de: digits must be finite integers in [0, p-1]");
     return out;
 }
@@ -167,7 +168,7 @@ Value de2bi(const Value &d, const Value &arg2, const Value &arg3, const Value &a
 
     const keel::usize r = d.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto dv = d.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(d, scratch);
     if (!stem::comm::validate_nonneg_integers(dv))
         throw Error("de2bi: inputs must be finite non-negative integers", 0, 0, "de2bi", "", "numkit:de2bi:NegInput");
     const keel::usize minWidth = stem::comm::de2bi_auto_width(dv, base);
@@ -203,13 +204,13 @@ void vec2mat(const Value &vec, const Value &matCol, const Value &padding,
         if (useComplex) {
             const keel::c64 padVal = !padding.isEmpty() ? padding.toComplexScalar() : keel::c64(0.0, 0.0);
             keel::discard(stem::comm::vec2mat_rowmajor_complex(
-                vec.viewComplex(scratch), cols, padVal,
-                keel::MutMatRef<keel::c64>({out.complexDataMut(), rows * cols}, rows, cols)));
+                coerce::viewComplex(vec, scratch), cols, padVal,
+                keel::MutMatRef<keel::c64>({out.dataMut<keel::c64>(), rows * cols}, rows, cols)));
         } else {
             const keel::f64 padVal = !padding.isEmpty() ? padding.toScalar() : 0.0;
             keel::discard(stem::comm::vec2mat_rowmajor(
-                vec.viewDouble(scratch), cols, padVal,
-                keel::MutMatRef<keel::f64>({out.doubleDataMut(), rows * cols}, rows, cols)));
+                coerce::viewDouble(vec, scratch), cols, padVal,
+                keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), rows * cols}, rows, cols)));
         }
     }
     if (!outs.empty()) outs[0] = keel::move(out);

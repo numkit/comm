@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -47,8 +48,8 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
     if (sigPower.isText()) {
         if (!sigPower.toString().equals_ignore_ascii_case("measured"))
             throw Error("awgn: sigpower string must be 'measured'", 0, 0, "awgn", "", "numkit:awgn:badSigPow");
-        sigPowLin = isComplex ? stem::comm::avg_power_complex(x.viewComplex(scratch))
-                              : stem::comm::avg_power_real(x.viewDouble(scratch));
+        sigPowLin = isComplex ? stem::comm::avg_power_complex(coerce::viewComplex(x, scratch))
+                              : stem::comm::avg_power_real(coerce::viewDouble(x, scratch));
     } else if (!sigPower.isEmpty()) {
         const keel::f64 sp = argcheck::expectedReal(sigPower, 3, "sigpower", "awgn");
         if (isLinear && (!keel::is_finite(sp) || sp < 0.0))
@@ -68,13 +69,13 @@ Value awgn(const Value &x, const Value &snr, const Value &sigPower, const Value 
         if (hasSeed) localRng.seed(seedVal);
         auto &rngCtx = hasSeed ? localRng : detail::resolveRng(rng);
         if (isComplex) {
-            keel::MutArrayRef<keel::c64> od(out.complexDataMut(), n);
+            keel::MutArrayRef<keel::c64> od(out.dataMut<keel::c64>(), n);
             rngCtx.fillComplexNormal(od, sigma);
-            keel::vmath::add(x.viewComplex(scratch), keel::ArrayRef<keel::c64>(od.data(), n), od);
+            keel::vmath::add(coerce::viewComplex(x, scratch), keel::ArrayRef<keel::c64>(od.data(), n), od);
         } else {
-            keel::MutArrayRef<keel::f64> od(out.doubleDataMut(), n);
+            keel::MutArrayRef<keel::f64> od(out.dataMut<keel::f64>(), n);
             rngCtx.fillNormal(od, sigma);
-            keel::vmath::add(x.viewDouble(scratch), keel::ArrayRef<keel::f64>(od.data(), n), od);
+            keel::vmath::add(coerce::viewDouble(x, scratch), keel::ArrayRef<keel::f64>(od.data(), n), od);
         }
     }
     if (!isSingle) return out;
@@ -133,11 +134,11 @@ Value wgn(const Value &m, const Value &n, const Value &p, const Value &arg4,
     auto &rngCtx = hasSeed ? localRng : detail::resolveRng(rng);
     if (complexOut) {
         Value out = Value::matrix(rows, cols, ValueType::COMPLEX, mr);
-        if (total > 0u) rngCtx.fillComplexNormal({out.complexDataMut(), total}, sigma);
+        if (total > 0u) rngCtx.fillComplexNormal({out.dataMut<keel::c64>(), total}, sigma);
         return out;
     }
     Value out = Value::matrix(rows, cols, ValueType::DOUBLE, mr);
-    if (total > 0u) rngCtx.fillNormal({out.doubleDataMut(), total}, sigma);
+    if (total > 0u) rngCtx.fillNormal({out.dataMut<keel::f64>(), total}, sigma);
     return out;
 }
 
@@ -175,7 +176,7 @@ void bsc(const Value &data, const Value &p, const Value &state, sys::RngContext 
     keel::Array<keel::f64> outData(n, 0.0, scratch.allocator());
     keel::Array<keel::f64> outErr(outs.size() >= 2u ? n : 0u, 0.0, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::apply_bsc_ex(data.viewDouble(scratch), uniforms.as_ref(), pVal,
+        stem::comm::apply_bsc_ex(coerce::viewDouble(data, scratch), uniforms.as_ref(), pVal,
                                  outData.as_mut_ref(), outErr.as_mut_ref()),
         "bsc", "numkit:bsc:nonBinary", "bsc: data elements must be 0 or 1");
     if (!outs.empty()) outs[0] = fromBuffer(data.dims(), outData.as_ref(), outTy, mr);
@@ -188,9 +189,9 @@ Value rayleighchan(const Value &x, sys::RngContext *rng, keel::Allocator *mr)
     Value y = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::COMPLEX, mr);
     if (n == 0u) return y;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::MutArrayRef<keel::c64> yd(y.complexDataMut(), n);
+    keel::MutArrayRef<keel::c64> yd(y.dataMut<keel::c64>(), n);
     detail::resolveRng(rng).fillRayleighCN01(yd);
-    keel::vmath::mul(keel::ArrayRef<keel::c64>(yd.data(), n), x.viewComplex(scratch), yd);
+    keel::vmath::mul(keel::ArrayRef<keel::c64>(yd.data(), n), coerce::viewComplex(x, scratch), yd);
     return y;
 }
 
@@ -205,8 +206,8 @@ Value ricianchan(const Value &x, const Value &k, sys::RngContext *rng, keel::All
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::c64> cn01(n, keel::c64(0.0, 0.0), scratch.allocator());
     detail::resolveRng(rng).fillRayleighCN01(cn01.as_mut_ref());
-    keel::discard(stem::comm::apply_rician_fade(x.viewComplex(scratch), cn01.as_ref(), kVal,
-                                        {y.complexDataMut(), n}));
+    keel::discard(stem::comm::apply_rician_fade(coerce::viewComplex(x, scratch), cn01.as_ref(), kVal,
+                                        {y.dataMut<keel::c64>(), n}));
     return y;
 }
 
@@ -220,7 +221,7 @@ Value iqimbal(const Value &x, const Value &ampImb, const Value &phImb, keel::All
     Value y = Value::matrix(x.dims().rows(), x.dims().cols(), ValueType::COMPLEX, mr);
     if (n == 0u) return y;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::discard(stem::comm::iq_imbalance(x.viewComplex(scratch), ampDb, phDeg, {y.complexDataMut(), n}));
+    keel::discard(stem::comm::iq_imbalance(coerce::viewComplex(x, scratch), ampDb, phDeg, {y.dataMut<keel::c64>(), n}));
     return y;
 }
 
@@ -247,9 +248,9 @@ Value eyediagram(const Value &x, const Value &nVal, const Value &periodVal, cons
         Value yMat = Value::matrix(n, nTraces, ValueType::DOUBLE, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::discard(stem::comm::eyediagram_traces(
-            x.viewComplex(scratch), n, period, offset,
-            {tVec.doubleDataMut(), n},
-            keel::MutMatRef<keel::f64>({yMat.doubleDataMut(), n * nTraces}, n, nTraces)));
+            coerce::viewComplex(x, scratch), n, period, offset,
+            {tVec.dataMut<keel::f64>(), n},
+            keel::MutMatRef<keel::f64>({yMat.dataMut<keel::f64>(), n * nTraces}, n, nTraces)));
         Value dummy[1];
         Value plotArgs[2] = {tVec, yMat};
         Value titleArg[1] = {Value::fromString("Eye Diagram", mr)};
@@ -294,7 +295,7 @@ Value scatterplot(const Value &x, const Value &nVal, const Value &offsetVal,
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         if (count > 0u) {
             keel::discard(stem::comm::scatterplot_decimate(
-                x.viewComplex(scratch), n, offset, {re.doubleDataMut(), count}, {im.doubleDataMut(), count}));
+                coerce::viewComplex(x, scratch), n, offset, {re.dataMut<keel::f64>(), count}, {im.dataMut<keel::f64>(), count}));
         }
         Value dummy[1];
         Value plotArgs[3] = {re, im, Value::fromString(plotStr, mr)};

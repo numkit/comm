@@ -63,7 +63,7 @@ TEST_F(Gen2parTest, PublicApi)
     ASSERT_EQ(h.dims().rows(), 3u);
     ASSERT_EQ(h.dims().cols(), 7u);
     // H(1,4) 1-based = col-major index 3*3 + 0 = 9 -> 1.0
-    EXPECT_DOUBLE_EQ(h.doubleData()[3 * 3 + 0], 1.0);
+    EXPECT_DOUBLE_EQ(h.data<keel::f64>()[3 * 3 + 0], 1.0);
     // H(1,1) = 1 (identity block)
-    EXPECT_DOUBLE_EQ(h.doubleData()[0], 1.0);
+    EXPECT_DOUBLE_EQ(h.data<keel::f64>()[0], 1.0);
 }

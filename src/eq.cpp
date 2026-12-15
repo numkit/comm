@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -12,9 +13,9 @@ void scrambleImpl(const Value &x, const Value &poly, const Value &initState,
                   const char *fn, bool descrambleMode, Value &out, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto xBits = x.toLogicalArray(scratch.allocator());
-    auto polyVec = poly.toLogicalArray(scratch.allocator());
-    auto state = initState.toLogicalArray(scratch.allocator());
+    auto xBits = coerce::toLogicalArray(x, scratch.allocator());
+    auto polyVec = coerce::toLogicalArray(poly, scratch.allocator());
+    auto state = coerce::toLogicalArray(initState, scratch.allocator());
     if (polyVec.size() < 2u || polyVec[0] == 0u)
         throw Error(keel::format("{}: polynomial must have degree >= 1 and nonzero g_0", fn),
                     0, 0, fn, "", "numkit:scrambler:poly");
@@ -50,7 +51,7 @@ Value rcosdesign(const Value &beta, const Value &span, const Value &sps, const V
     Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
     keel::discard(stem::comm::rcos_design(bVal, keel::as<keel::usize>(sp), keel::as<keel::usize>(os),
                                   rrc ? stem::comm::RcosShape::Sqrt : stem::comm::RcosShape::Normal,
-                                  {out.doubleDataMut(), n}));
+                                  {out.dataMut<keel::f64>(), n}));
     return out;
 }
 
@@ -68,7 +69,7 @@ Value gaussdesign(const Value &bt, const Value &span, const Value &sps, keel::Al
     const keel::usize n = keel::as<keel::usize>(sp) * keel::as<keel::usize>(os) + 1u;
     Value out = Value::matrix(1, n, ValueType::DOUBLE, mr);
     keel::discard(stem::comm::gauss_design(btVal, keel::as<keel::usize>(sp), keel::as<keel::usize>(os),
-                                   {out.doubleDataMut(), n}));
+                                   {out.dataMut<keel::f64>(), n}));
     return out;
 }
 
@@ -91,7 +92,7 @@ Value rectpulse(const Value &x, const Value &nsamp, keel::Allocator *mr)
         keel::Array<keel::c64> cbuf(outRows * inCols, keel::c64(0.0, 0.0), scratch.allocator());
         if (outRows > 0u && inCols > 0u) {
             keel::discard(stem::comm::rectpulse_2d_complex(
-                keel::MatRef<keel::c64>(x.viewComplex(scratch), inRows, inCols), un,
+                keel::MatRef<keel::c64>(coerce::viewComplex(x, scratch), inRows, inCols), un,
                 keel::MutMatRef<keel::c64>(cbuf.as_mut_ref(), outRows, inCols)));
         }
         return fromBuffer(outDims, cbuf.as_ref(),
@@ -100,7 +101,7 @@ Value rectpulse(const Value &x, const Value &nsamp, keel::Allocator *mr)
     keel::Array<keel::f64> rbuf(outRows * inCols, 0.0, scratch.allocator());
     if (outRows > 0u && inCols > 0u) {
         keel::discard(stem::comm::rectpulse_2d(
-            keel::MatRef<keel::f64>(x.viewDouble(scratch), inRows, inCols), un,
+            keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), inRows, inCols), un,
             keel::MutMatRef<keel::f64>(rbuf.as_mut_ref(), outRows, inCols)));
     }
     return fromBuffer(outDims, rbuf.as_ref(), sng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
@@ -128,7 +129,7 @@ Value intdump(const Value &x, const Value &nsamp, keel::Allocator *mr)
         keel::Array<keel::c64> cbuf(outRows * inCols, keel::c64(0.0, 0.0), scratch.allocator());
         if (outRows > 0u && inCols > 0u) {
             keel::discard(stem::comm::intdump_2d_complex(
-                keel::MatRef<keel::c64>(x.viewComplex(scratch), inRows, inCols), un,
+                keel::MatRef<keel::c64>(coerce::viewComplex(x, scratch), inRows, inCols), un,
                 keel::MutMatRef<keel::c64>(cbuf.as_mut_ref(), outRows, inCols)));
         }
         return fromBuffer(outDims, cbuf.as_ref(),
@@ -137,7 +138,7 @@ Value intdump(const Value &x, const Value &nsamp, keel::Allocator *mr)
     keel::Array<keel::f64> rbuf(outRows * inCols, 0.0, scratch.allocator());
     if (outRows > 0u && inCols > 0u) {
         keel::discard(stem::comm::intdump_2d(
-            keel::MatRef<keel::f64>(x.viewDouble(scratch), inRows, inCols), un,
+            keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), inRows, inCols), un,
             keel::MutMatRef<keel::f64>(rbuf.as_mut_ref(), outRows, inCols)));
     }
     return fromBuffer(outDims, rbuf.as_ref(), sng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
@@ -205,7 +206,7 @@ void allocateErrOutputs(stem::comm::ErrCmpMode mode, keel::usize outR, keel::usi
     cntOut = Value::matrix(cr, cc, ValueType::DOUBLE, mr);
     if (outs.size() >= 2u) {
         ratOut = Value::matrix(cr, cc, ValueType::DOUBLE, mr);
-        ratRef = keel::MutArrayRef<keel::f64>(ratOut.doubleDataMut(), cr * cc);
+        ratRef = keel::MutArrayRef<keel::f64>(ratOut.dataMut<keel::f64>(), cr * cc);
     } else {
         tmpRat = keel::Array<keel::f64>(cr * cc, 0.0, scratch.allocator());
         ratRef = tmpRat.as_mut_ref();
@@ -238,13 +239,13 @@ void biterr(const Value &x, const Value &y, const Value &k, const Value &flg,
 
     detail::throwIfErr(
         stem::comm::bit_error_rate_2d(
-            keel::MatRef<keel::f64>(x.viewDouble(scratch), x.dims().rows(), x.dims().cols()),
-            keel::MatRef<keel::f64>(y.viewDouble(scratch), y.dims().rows(), y.dims().cols()),
+            keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), x.dims().rows(), x.dims().cols()),
+            keel::MatRef<keel::f64>(coerce::viewDouble(y, scratch), y.dims().rows(), y.dims().cols()),
             kVal, mode,
-            keel::MutArrayRef<keel::f64>(cntOut.doubleDataMut(), cntOut.numel()),
+            keel::MutArrayRef<keel::f64>(cntOut.dataMut<keel::f64>(), cntOut.numel()),
             ratRef,
             outs.size() >= 3u
-                ? keel::MutMatRef<keel::f64>({locOut.doubleDataMut(), outR * outC}, outR, outC)
+                ? keel::MutMatRef<keel::f64>({locOut.dataMut<keel::f64>(), outR * outC}, outR, outC)
                 : keel::MutMatRef<keel::f64>()),
         "biterr", "numkit:biterr:invalid",
         "biterr: inputs must be non-negative integers fitting within K bits");
@@ -268,20 +269,20 @@ void symerr(const Value &x, const Value &y, const Value &flg, keel::MutArrayRef<
 
     detail::throwIfErr(
         stem::comm::sym_error_rate_2d(
-            keel::MatRef<keel::f64>(x.viewDouble(scratch), x.dims().rows(), x.dims().cols()),
-            keel::MatRef<keel::f64>(y.viewDouble(scratch), y.dims().rows(), y.dims().cols()),
+            keel::MatRef<keel::f64>(coerce::viewDouble(x, scratch), x.dims().rows(), x.dims().cols()),
+            keel::MatRef<keel::f64>(coerce::viewDouble(y, scratch), y.dims().rows(), y.dims().cols()),
             mode,
-            keel::MutArrayRef<keel::f64>(cntOut.doubleDataMut(), cntOut.numel()),
+            keel::MutArrayRef<keel::f64>(cntOut.dataMut<keel::f64>(), cntOut.numel()),
             ratRef,
             outs.size() >= 3u
-                ? keel::MutMatRef<keel::f64>({locOut.doubleDataMut(), outR * outC}, outR, outC)
+                ? keel::MutMatRef<keel::f64>({locOut.dataMut<keel::f64>(), outR * outC}, outR, outC)
                 : keel::MutMatRef<keel::f64>()),
         "symerr", "numkit:symerr:invalid", "symerr: invalid input arrays");
     if (!outs.empty()) outs[0] = keel::move(cntOut);
     if (outs.size() >= 2u) outs[1] = keel::move(ratOut);
     if (outs.size() >= 3u)
         outs[2] = fromBuffer(Dims{outR, outC},
-                                    keel::ArrayRef<keel::f64>(locOut.doubleData(), outR * outC),
+                                    keel::ArrayRef<keel::f64>(locOut.data<keel::f64>(), outR * outC),
                                     ValueType::LOGICAL, mr);
 }
 
@@ -315,7 +316,7 @@ Value compand(const Value &in, const Value &param, const Value &v, const Value &
     const keel::usize n = in.numel();
     if (n > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::discard(stem::comm::compand(in.viewDouble(scratch), paramVal, vVal, mode, {out.doubleDataMut(), n}));
+        keel::discard(stem::comm::compand(coerce::viewDouble(in, scratch), paramVal, vVal, mode, {out.dataMut<keel::f64>(), n}));
     }
     return detail::isSinglePrecision(in) ? detail::castOutputDataType(out, ValueType::SINGLE, mr) : out;
 }

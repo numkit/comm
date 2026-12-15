@@ -83,5 +83,5 @@ TEST_F(HammgenTest, PublicApi)
     ASSERT_EQ(h.dims().cols(), 7u);
     ASSERT_EQ(g.dims().rows(), 4u);
     // H(1,4) 1-based = col-major index 3*3 + 0 = 9 -> 1.0
-    EXPECT_DOUBLE_EQ(h.doubleData()[3 * 3 + 0], 1.0);
+    EXPECT_DOUBLE_EQ(h.data<keel::f64>()[3 * 3 + 0], 1.0);
 }

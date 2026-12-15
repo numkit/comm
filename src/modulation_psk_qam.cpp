@@ -4,6 +4,7 @@
 #include <keel/bits.h>
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -114,7 +115,7 @@ keel::Array<keel::i32> checkSymbolsOrThrow(const Value &x, keel::i32 mVal, const
     const keel::usize n = x.numel();
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::check_and_convert_symbols(x.viewDouble(scratch), mVal, syms.as_mut_ref()),
+        stem::comm::check_and_convert_symbols(coerce::viewDouble(x, scratch), mVal, syms.as_mut_ref()),
         fn, keel::format("numkit:{}:OutOfRange", fn).c_str(),
         keel::format("{}: input symbols must be integers in [0, M-1]", fn).c_str());
     return syms;
@@ -141,7 +142,7 @@ void parseQamArgs(const Value &symbolOrder, keel::ArrayRef<Value> opts, keel::i3
                     0, 0, fn, "", keel::format("numkit:{}:BadSymbolOrder", fn));
     customMapOut.resize(keel::as<keel::usize>(mVal), 0);
     if (!stem::comm::validate_permutation_0_to_m(
-            symbolOrder.viewDouble(scratch), keel::as<keel::usize>(mVal),
+            coerce::viewDouble(symbolOrder, scratch), keel::as<keel::usize>(mVal),
             customMapOut.as_mut_ref(), scratch.allocator()))
         throw Error(keel::format("{}: custom symbol mapping must be a permutation of 0..M-1", fn),
                     0, 0, fn, "", keel::format("numkit:{}:BadSymbolOrder", fn));
@@ -193,7 +194,7 @@ Value pskdemod(const Value &y, const Value &m, const Value &iniPhase, const Valu
     if (nvOpts.outKind == detail::DemodOutKind::Integer) {
         const keel::usize n = y.numel();
         keel::Array<keel::i32> syms(n, 0, scratch.allocator());
-        if (n > 0u) keel::discard(stem::comm::psk_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref()));
+        if (n > 0u) keel::discard(stem::comm::psk_demod(coerce::viewComplex(y, scratch), mVal, ini, ord, syms.as_mut_ref()));
         ValueType ty = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
         if (nvOpts.hasOutType && !nvOpts.outTypeFullPrec) ty = nvOpts.outType;
         return fromBuffer(y.dims(), syms.as_ref(), ty, mr);
@@ -248,7 +249,7 @@ Value dpskdemod(const Value &y, const Value &m, const Value &phaseRotation, cons
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
     if (n > 0u) {
         keel::discard(stem::comm::dpsk_demod_2d(
-            keel::MatRef<keel::c64>(y.viewComplex(scratch), h, w), mVal, rot, ord,
+            keel::MatRef<keel::c64>(coerce::viewComplex(y, scratch), h, w), mVal, rot, ord,
             keel::MutMatRef<keel::i32>(syms.as_mut_ref(), h, w)));
     }
     const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
@@ -267,7 +268,7 @@ Value pammod(const Value &x, const Value &m, const Value &iniPhase, const Value 
     const auto syms = checkSymbolsOrThrow(x, mVal, "pammod", scratch);
     Value out = Value::like(x, ValueType::COMPLEX, mr);
     if (x.numel() > 0u) {
-        keel::discard(stem::comm::pam_mod(syms.as_ref(), mVal, ini, ord, {out.complexDataMut(), x.numel()}));
+        keel::discard(stem::comm::pam_mod(syms.as_ref(), mVal, ini, ord, {out.dataMut<keel::c64>(), x.numel()}));
     }
     return out;
 }
@@ -284,7 +285,7 @@ Value pamdemod(const Value &y, const Value &m, const Value &iniPhase, const Valu
     const keel::usize n = y.numel();
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
     if (n > 0u) {
-        keel::discard(stem::comm::pam_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref()));
+        keel::discard(stem::comm::pam_demod(coerce::viewComplex(y, scratch), mVal, ini, ord, syms.as_mut_ref()));
     }
     const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
     return fromBuffer(y.dims(), syms.as_ref(), outTy, mr);
@@ -357,7 +358,7 @@ Value modnorm(const Value &constellation, const Value &normType, const Value &ta
     keel::f64 val = 1.0;
     if (constellation.numel() > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto r = stem::comm::modnorm(constellation.viewComplex(scratch), mode, target);
+        const auto r = stem::comm::modnorm(coerce::viewComplex(constellation, scratch), mode, target);
         if (!r.is_ok())
             throw Error("modnorm: invalid constellation", 0, 0, "modnorm", "", "numkit:modnorm:Invalid");
         val = *r;

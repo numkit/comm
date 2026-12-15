@@ -5,6 +5,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -74,7 +75,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewComplex(scratch);
+    const auto xv = coerce::viewComplex(x, scratch);
     const keel::usize outRows = p.isRx ? (nr / keel::as<keel::usize>(keel::max(1, p.decimation)))
                                        : (nr * keel::as<keel::usize>(keel::max(1, p.sps)));
     const keel::usize nOut = outRows * nc;
@@ -96,7 +97,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
         return;
     }
     Value y = Value::matrix(outRows, nc, ValueType::DOUBLE, mr);
-    if (nOut > 0u) keel::vmath::real(outCx.as_ref(), keel::MutArrayRef<keel::f64>(y.doubleDataMut(), nOut));
+    if (nOut > 0u) keel::vmath::real(outCx.as_ref(), keel::MutArrayRef<keel::f64>(y.dataMut<keel::f64>(), nOut));
     outs[0] = keel::move(y);
 }
 
@@ -192,16 +193,16 @@ void awgnChanStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (x.isComplex()) {
         Value y = Value::matrix(nr, nc, ValueType::COMPLEX, mr);
-        keel::MutArrayRef<keel::c64> od(y.complexDataMut(), n);
+        keel::MutArrayRef<keel::c64> od(y.dataMut<keel::c64>(), n);
         rng.fillComplexNormal(od, keel::sqrt(0.5 * noiseVar));
-        keel::vmath::add(x.viewComplex(scratch), keel::ArrayRef<keel::c64>(od.data(), n), od);
+        keel::vmath::add(coerce::viewComplex(x, scratch), keel::ArrayRef<keel::c64>(od.data(), n), od);
         outs[0] = keel::move(y);
         return;
     }
     Value y = Value::matrix(nr, nc, ValueType::DOUBLE, mr);
-    keel::MutArrayRef<keel::f64> od(y.doubleDataMut(), n);
+    keel::MutArrayRef<keel::f64> od(y.dataMut<keel::f64>(), n);
     rng.fillNormal(od, keel::sqrt(noiseVar));
-    keel::vmath::add(x.viewDouble(scratch), keel::ArrayRef<keel::f64>(od.data(), n), od);
+    keel::vmath::add(coerce::viewDouble(x, scratch), keel::ArrayRef<keel::f64>(od.data(), n), od);
     outs[0] = keel::move(y);
 }
 

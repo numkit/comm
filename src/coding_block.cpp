@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -28,8 +29,8 @@ void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k, const Val
             throw Error(keel::format("{}: N and K do not form a Hamming code (2^(N-K)-1 must equal N)", who),
                         0, 0, who, "", keel::format("numkit:{}:nklen", who));
         auto [hV, gV] = hammgen<2u>(Value::scalar(keel::as<keel::f64>(m), alloc), opt, alloc);
-        hCol = hV.toLogicalArray(alloc);
-        genCol = gV.toLogicalArray(alloc);
+        hCol = coerce::toLogicalArray(hV, alloc);
+        genCol = coerce::toLogicalArray(gV, alloc);
         return;
     }
     if (base == "linear") {
@@ -39,7 +40,7 @@ void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k, const Val
         if (keel::as<keel::i64>(opt.dims().rows()) != k || keel::as<keel::i64>(opt.dims().cols()) != n)
             throw Error(keel::format("{}: generator matrix must be K x N", who),
                         0, 0, who, "", keel::format("numkit:{}:gendims", who));
-        genCol = opt.toLogicalArray(alloc);
+        genCol = coerce::toLogicalArray(opt, alloc);
         const keel::usize ku = keel::as<keel::usize>(k), nu = keel::as<keel::usize>(n);
         hCol.resize((nu - ku) * nu, 0u);
         const auto err = stem::comm::gen2par(
@@ -58,8 +59,8 @@ void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k, const Val
                         0, 0, who, "", keel::format("numkit:{}:genpoly", who));
     }
     auto [hV, gV] = cyclgen<2u>(Value::scalar(keel::as<keel::f64>(n), alloc), gp, Value::fromString("system", alloc), alloc);
-    genCol = gV.toLogicalArray(alloc);
-    hCol = hV.toLogicalArray(alloc);
+    genCol = coerce::toLogicalArray(gV, alloc);
+    hCol = coerce::toLogicalArray(hV, alloc);
 }
 
 } // namespace
@@ -70,7 +71,7 @@ Value gen2par(const Value &mat, keel::Allocator *mr)
     if (r == 0u || c == 0u || r >= c)
         throw Error("gen2par: input must be r x c with r < c", 0, 0, "gen2par", "", "numkit:gen2par:shape");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto bits = mat.toLogicalArray(scratch.allocator());
+    const auto bits = coerce::toLogicalArray(mat, scratch.allocator());
     keel::Array<keel::u8> outBits((c - r) * c, 0u, scratch.allocator());
     detail::throwIfErr(
         stem::comm::gen2par(keel::MatRef<keel::u8>(bits.as_ref(), r, c),
@@ -89,9 +90,9 @@ Value syndtable(const Value &h, keel::Allocator *mr)
         throw Error("syndtable: n-k too large (table would be 2^(n-k) rows)", 0, 0, "syndtable", "", "numkit:syndtable:size");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if ((!h.isNumeric() && !h.isLogical()) || h.isComplex() ||
-        !stem::comm::validate_binary_01(h.viewDouble(scratch)))
+        !stem::comm::validate_binary_01(coerce::viewDouble(h, scratch)))
         throw Error("syndtable: H must contain only binary 0 and 1 values", 0, 0, "syndtable", "", "numkit:syndtable:nonbin");
-    const auto hBits = h.toLogicalArray(scratch.allocator());
+    const auto hBits = coerce::toLogicalArray(h, scratch.allocator());
     const keel::usize m = keel::usize{1} << nk;
     keel::Array<keel::u8> tbl(m * n, 0u, scratch.allocator());
     keel::discard(stem::comm::syndtable(keel::MatRef<keel::u8>(hBits.as_ref(), nk, n),
@@ -112,7 +113,7 @@ void hammgen(const Value &m, const Value &poly, keel::MutArrayRef<Value> outs, k
     } else {
         if (keel::as<keel::i64>(poly.numel()) != mVal + 1)
             throw Error("hammgen: P must be a binary row of length M+1", 0, 0, "hammgen", "", "numkit:hammgen:P");
-        const auto maskRes = stem::comm::pack_prim_poly_mask(poly.viewDouble(scratch), keel::as<keel::i32>(mVal));
+        const auto maskRes = stem::comm::pack_prim_poly_mask(coerce::viewDouble(poly, scratch), keel::as<keel::i32>(mVal));
         if (!maskRes.is_ok())
             throw Error("hammgen: P must have nonzero constant and degree-M terms", 0, 0, "hammgen", "", "numkit:hammgen:P");
         pmask = *maskRes;
@@ -161,7 +162,7 @@ void cyclgen(const Value &n, const Value &poly, const Value &opt, keel::MutArray
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::usize nel = poly.numel();
     keel::Array<keel::u8> p(nel, 0u, scratch.allocator());
-    const auto degRes = stem::comm::parse_cyclgen_poly(poly.viewDouble(scratch), p.as_mut_ref());
+    const auto degRes = stem::comm::parse_cyclgen_poly(coerce::viewDouble(poly, scratch), p.as_mut_ref());
     if (!degRes.is_ok() || *degRes < 1)
         throw Error("cyclgen: generator polynomial must have degree >= 1", 0, 0, "cyclgen", "", "numkit:cyclgen:P");
     if (nVal - *degRes < 1)
@@ -193,7 +194,7 @@ void encode(const Value &msg, const Value &n, const Value &k, const Value &metho
     const keel::usize kU = keel::as<keel::usize>(kVal), nU = keel::as<keel::usize>(nVal);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto mv = msg.viewDouble(scratch);
+    const auto mv = coerce::viewDouble(msg, scratch);
     keel::Array<keel::u8> msgWords(scratch.allocator());
     keel::usize numWords = 0u;
     keel::i64 added = 0;
@@ -221,7 +222,7 @@ void encode(const Value &msg, const Value &n, const Value &k, const Value &metho
             if (keel::as<keel::i64>(c) != kVal)
                 throw Error("encode: message matrix must have K columns", 0, 0, "encode", "", "numkit:encode:cols");
             numWords = r;
-            msgWords = msg.toLogicalArray(scratch.allocator());
+            msgWords = coerce::toLogicalArray(msg, scratch.allocator());
         }
     }
 
@@ -238,12 +239,12 @@ void encode(const Value &msg, const Value &n, const Value &k, const Value &metho
     if (typeFlag == 1) {
         codeOut = isRow ? Value::matrix(1, numWords, ValueType::DOUBLE, mr) : Value::matrix(numWords, 1, ValueType::DOUBLE, mr);
         keel::discard(stem::comm::unpack_block_words_decimal(keel::MatRef<keel::u8>(codeWords.as_ref(), numWords, nU),
-                                                     {codeOut.doubleDataMut(), numWords}));
+                                                     {codeOut.dataMut<keel::f64>(), numWords}));
     } else if (typeFlag == 2) {
         const keel::usize lenOut = numWords * nU;
         codeOut = isRow ? Value::matrix(1, lenOut, ValueType::DOUBLE, mr) : Value::matrix(lenOut, 1, ValueType::DOUBLE, mr);
         keel::discard(stem::comm::unpack_block_words_binary_vec(keel::MatRef<keel::u8>(codeWords.as_ref(), numWords, nU),
-                                                        {codeOut.doubleDataMut(), lenOut}));
+                                                        {codeOut.dataMut<keel::f64>(), lenOut}));
     } else {
         codeOut = fromBuffer(Dims{numWords, nU}, codeWords.as_ref(), ValueType::DOUBLE, mr);
     }
@@ -268,7 +269,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
     const keel::usize kU = keel::as<keel::usize>(kVal), nU = keel::as<keel::usize>(nVal);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto cv = code.viewDouble(scratch);
+    const auto cv = coerce::viewDouble(code, scratch);
     keel::Array<keel::u8> codeWords(scratch.allocator());
     keel::usize numWords = 0u;
     keel::i32 typeFlag = 0;
@@ -295,7 +296,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
             if (keel::as<keel::i64>(c) != nVal)
                 throw Error("decode: code matrix must have N columns", 0, 0, "decode", "", "numkit:decode:cols");
             numWords = r;
-            codeWords = code.toLogicalArray(scratch.allocator());
+            codeWords = coerce::toLogicalArray(code, scratch.allocator());
         }
     }
 
@@ -321,7 +322,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
             Value v = isRow ? Value::matrix(1u, numWords, ValueType::DOUBLE, mr)
                             : Value::matrix(numWords, 1u, ValueType::DOUBLE, mr);
             keel::discard(stem::comm::unpack_block_words_decimal(
-                keel::MatRef<keel::u8>(words, numWords, width), {v.doubleDataMut(), numWords}));
+                keel::MatRef<keel::u8>(words, numWords, width), {v.dataMut<keel::f64>(), numWords}));
             return v;
         }
         if (typeFlag == 2) {
@@ -329,7 +330,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
             Value v = isRow ? Value::matrix(1u, lenOut, ValueType::DOUBLE, mr)
                             : Value::matrix(lenOut, 1u, ValueType::DOUBLE, mr);
             keel::discard(stem::comm::unpack_block_words_binary_vec(
-                keel::MatRef<keel::u8>(words, numWords, width), {v.doubleDataMut(), lenOut}));
+                keel::MatRef<keel::u8>(words, numWords, width), {v.dataMut<keel::f64>(), lenOut}));
             return v;
         }
         return fromBuffer(Dims{numWords, width}, words, ValueType::DOUBLE, mr);

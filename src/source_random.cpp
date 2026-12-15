@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -45,7 +46,7 @@ Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, co
         const keel::usize c = alphabetVal.dims().cols();
         if (r == 1u && c == 0u)
             throw Error("randsrc: alphabet must be non-empty", 0, 0, "randsrc", "", "numkit:randsrc:EmptyAlphabet");
-        const auto av = alphabetVal.viewComplex(scratch);
+        const auto av = coerce::viewComplex(alphabetVal, scratch);
         const auto err = stem::comm::parse_randsrc_alphabet(
             keel::MatRef<keel::c64>(av, r, c), alphabetVal.isComplex(), alpha, cdf, isCplx);
         if (!err.is_ok()) {
@@ -66,11 +67,11 @@ Value randsrc(const Value &mVal, const Value &nVal, const Value &alphabetVal, co
 
     if (isCplx) {
         Value out = Value::matrix(m, n, ValueType::COMPLEX, mr);
-        if (total > 0u) keel::discard(stem::comm::sample_cdf_complex(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.complexDataMut(), total}));
+        if (total > 0u) keel::discard(stem::comm::sample_cdf_complex(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.dataMut<keel::c64>(), total}));
         return out;
     }
     Value out = Value::matrix(m, n, ValueType::DOUBLE, mr);
-    if (total > 0u) keel::discard(stem::comm::sample_cdf_real(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.doubleDataMut(), total}));
+    if (total > 0u) keel::discard(stem::comm::sample_cdf_real(alpha.as_ref(), cdf.as_ref(), uniforms.as_ref(), {out.dataMut<keel::f64>(), total}));
     return out;
 }
 
@@ -96,7 +97,7 @@ Value randerr(const Value &mVal, const Value &nVal, const Value &errSpecVal, con
         if ((er != 1u && er != 2u) || ec == 0u)
             throw Error("randerr: errors must be a row vector or 2-row matrix", 0, 0, "randerr", "", "numkit:randerr:InvalidErrorsDims");
         const auto err = stem::comm::parse_randerr_spec(
-            keel::MatRef<keel::f64>(errSpecVal.viewDouble(scratch), er, ec), n, counts, cdf);
+            keel::MatRef<keel::f64>(coerce::viewDouble(errSpecVal, scratch), er, ec), n, counts, cdf);
         if (!err.is_ok()) {
             if (err == keel::ErrorCode::InvalidData)
                 throw Error("randerr: error counts must be non-negative integers", 0, 0, "randerr", "", "numkit:randerr:InvalidErrorsElements");
@@ -119,7 +120,7 @@ Value randerr(const Value &mVal, const Value &nVal, const Value &errSpecVal, con
 
     keel::discard(stem::comm::fill_randerr_from_uniforms(
         counts.as_ref(), cdf.as_ref(), uniforms.as_ref(),
-        keel::MutMatRef<keel::f64>({out.doubleDataMut(), m * n}, m, n), scratch.allocator()));
+        keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), m * n}, m, n), scratch.allocator()));
     return out;
 }
 

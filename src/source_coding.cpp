@@ -5,6 +5,7 @@
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -41,7 +42,7 @@ FlatDict readHuffmanDict(const Value &dict, keel::Allocator *alloc)
                 throw Error("huffman codec: dict codes must be numeric", 0, 0, "huffman", "", "numkit:huffman:DictBits");
             keel::ArenaTemp tmp = keel::get_scratch(alloc);
             detail::throwIfErr(
-                stem::comm::copy_huffman_digits(elem.viewDouble(tmp), {fd.bits.data() + prev, len}),
+                stem::comm::copy_huffman_digits(coerce::viewDouble(elem, tmp), {fd.bits.data() + prev, len}),
                 "huffman", "numkit:huffman:DictBits",
                 "huffman codec: dict code elements must be non-negative integers");
         }
@@ -93,8 +94,8 @@ void huffmandict(const Value &symbols, const Value &probs, const Value &arg3, co
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto pv = probs.viewDouble(scratch);
-    const auto sv = symbols.viewDouble(scratch);
+    const auto pv = coerce::viewDouble(probs, scratch);
+    const auto sv = coerce::viewDouble(symbols, scratch);
     const auto pErr = stem::comm::huffman_validate_probs(pv);
     if (!pErr.is_ok()) {
         if (pErr == keel::ErrorCode::InvalidArgument)
@@ -125,7 +126,7 @@ Value huffmanenco(const Value &sig, const Value &dict, keel::Allocator *mr)
     keel::Array<keel::usize> symIdx(n, 0u, scratch.allocator());
     if (n > 0u) {
         detail::throwIfErr(
-            stem::comm::huffman_map_symbols(sig.viewDouble(scratch), fd.syms.as_ref(), symIdx.as_mut_ref()),
+            stem::comm::huffman_map_symbols(coerce::viewDouble(sig, scratch), fd.syms.as_ref(), symIdx.as_mut_ref()),
             "huffmanenco", "numkit:huffmanenco:UnknownSym", "huffmanenco: symbol not in dict");
     }
     auto encRes = stem::comm::huffman_encode(symIdx.as_ref(), fd.offsets.as_ref(), fd.bits.as_ref(), scratch.allocator());
@@ -143,7 +144,7 @@ Value huffmandeco(const Value &comp, const Value &dict, keel::Allocator *mr)
         if (!comp.isNumeric() && !comp.isLogical())
             throw Error("huffmandeco: encoded sequence must be numeric", 0, 0, "huffmandeco", "", "numkit:huffmandeco:NonBit");
         detail::throwIfErr(
-            stem::comm::copy_huffman_digits(comp.viewDouble(scratch), bvec.as_mut_ref()),
+            stem::comm::copy_huffman_digits(coerce::viewDouble(comp, scratch), bvec.as_mut_ref()),
             "huffmandeco", "numkit:huffmandeco:NonBit",
             "huffmandeco: input elements must be non-negative integers");
     }
@@ -156,7 +157,7 @@ Value huffmandeco(const Value &comp, const Value &dict, keel::Allocator *mr)
     Value out = (m == 0u) ? Value::matrix(row ? 1u : 0u, row ? 0u : 1u, ValueType::DOUBLE, mr)
                           : Value::matrixUninit(row ? 1u : m, row ? m : 1u, ValueType::DOUBLE, mr);
     if (m > 0u) {
-        keel::discard(stem::comm::huffman_unmap_symbols(sidx.as_ref(), fd.syms.as_ref(), {out.doubleDataMut(), m}));
+        keel::discard(stem::comm::huffman_unmap_symbols(sidx.as_ref(), fd.syms.as_ref(), {out.dataMut<keel::f64>(), m}));
     }
     return out;
 }
@@ -165,11 +166,11 @@ Value arithenco(const Value &seq, const Value &counts, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u64> cnt(counts.numel(), 0ULL, scratch.allocator());
-    if (!counts.tryCopyPositiveU64(cnt.as_mut_ref()) || cnt.empty())
+    if (!coerce::tryCopyPositiveU64(counts, cnt.as_mut_ref()) || cnt.empty())
         throw Error("arithenco: counts must be non-empty positive integers", 0, 0, "arithenco", "", "numkit:arithenco:Counts");
     const keel::usize nSeq = seq.numel();
     keel::Array<keel::usize> svec(nSeq, 0u, scratch.allocator());
-    if (nSeq > 0u && !seq.tryCopyIndices1BasedTo0Based(svec.as_mut_ref(), cnt.size()))
+    if (nSeq > 0u && !coerce::tryCopyIndices1BasedTo0Based(seq, svec.as_mut_ref(), cnt.size()))
         throw Error("arithenco: symbol out of range [1, length(counts)]", 0, 0, "arithenco", "", "numkit:arithenco:Sym");
     auto bitsRes = stem::comm::arith_encode(svec.as_ref(), cnt.as_ref(), scratch.allocator());
     if (!bitsRes.is_ok()) throw Error("arithenco: failed to encode sequence", 0, 0, "arithenco", "", "numkit:arithenco:Encode");
@@ -182,13 +183,13 @@ Value arithdeco(const Value &code, const Value &counts, const Value &len, keel::
         argcheck::expectedReal(len, 3, "len", "arithdeco"), 3, "len", "arithdeco"));
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u64> cnt(counts.numel(), 0ULL, scratch.allocator());
-    if (!counts.tryCopyPositiveU64(cnt.as_mut_ref()) || cnt.empty())
+    if (!coerce::tryCopyPositiveU64(counts, cnt.as_mut_ref()) || cnt.empty())
         throw Error("arithdeco: counts must be positive integers", 0, 0, "arithdeco", "", "numkit:arithenco:Counts");
     const keel::usize minWord = stem::comm::arith_min_word_len(cnt.as_ref());
     if (code.numel() < minWord)
         throw Error("arithdeco: code shorter than required word length", 0, 0, "arithdeco", "", "numkit:arithdeco:Short");
     keel::Array<keel::u8> cbits(code.numel(), 0u, scratch.allocator());
-    if (!code.tryCopyBits01(cbits.as_mut_ref()))
+    if (!coerce::tryCopyBits01(code, cbits.as_mut_ref()))
         throw Error("arithdeco: code bits must be 0 or 1", 0, 0, "arithdeco", "", "numkit:arithdeco:NonBit");
     keel::Array<keel::usize> seqIdx(outLen, 0u, scratch.allocator());
     detail::throwIfErr(
@@ -197,10 +198,10 @@ Value arithdeco(const Value &code, const Value &counts, const Value &len, keel::
     const bool row = isRowVec(code);
     Value out = Value::matrixUninit(row ? 1u : outLen, row ? outLen : 1u, ValueType::DOUBLE, mr);
     if (outLen > 0u) {
-        keel::vmath::convert(seqIdx.as_ref(), keel::MutArrayRef<keel::f64>(out.doubleDataMut(), outLen));
+        keel::vmath::convert(seqIdx.as_ref(), keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), outLen));
         keel::Array<keel::f64> ones(outLen, 1.0, scratch.allocator());
-        keel::vmath::add(keel::ArrayRef<keel::f64>(out.doubleData(), outLen), ones.as_ref(),
-                         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), outLen));
+        keel::vmath::add(keel::ArrayRef<keel::f64>(out.data<keel::f64>(), outLen), ones.as_ref(),
+                         keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), outLen));
     }
     return out;
 }
@@ -211,13 +212,13 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
     const keel::usize n = sig.numel();
     const bool row = isRowVec(sig);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto partView = partition.viewDouble(scratch);
+    const auto partView = coerce::viewDouble(partition, scratch);
     if (!stem::comm::is_strictly_increasing(partView))
         throw Error("quantiz: partition must be strictly increasing", 0, 0, "quantiz", "", "numkit:quantiz:invalidPartition");
     keel::Array<keel::usize> idx(n, 0u, scratch.allocator());
 
     if (outs.size() <= 1u && codebook.isEmpty()) {
-        keel::discard(stem::comm::quantiz_index(sig.viewDouble(scratch), partView, idx.as_mut_ref()));
+        keel::discard(stem::comm::quantiz_index(coerce::viewDouble(sig, scratch), partView, idx.as_mut_ref()));
         if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
         return;
     }
@@ -230,8 +231,8 @@ void quantiz(const Value &sig, const Value &partition, const Value &codebook,
     Value quantv = (n == 0u) ? Value::matrix(cbRow ? 1u : 0u, cbRow ? 0u : 1u, ValueType::DOUBLE, mr)
                              : Value::matrixUninit(cbRow ? 1u : n, cbRow ? n : 1u, ValueType::DOUBLE, mr);
     const auto distRes = stem::comm::quantiz(
-        sig.viewDouble(scratch), partView, codebook.viewDouble(scratch),
-        idx.as_mut_ref(), {quantv.doubleDataMut(), n});
+        coerce::viewDouble(sig, scratch), partView, coerce::viewDouble(codebook, scratch),
+        idx.as_mut_ref(), {quantv.dataMut<keel::f64>(), n});
     const keel::f64 distor = distRes.is_ok() ? *distRes : keel::Limits<keel::f64>::quiet_nan();
     if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), row, mr);
     if (outs.size() >= 2u) outs[1] = keel::move(quantv);
@@ -245,7 +246,7 @@ void lloyds(const Value &training, const Value &initCodebook, const Value &tol, 
         throw Error("lloyds: training set must be a non-empty vector", 0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
     const keel::f64 tolVal = !tol.isEmpty() ? tol.toScalar() : 1e-7;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto tv = training.viewDouble(scratch);
+    const auto tv = coerce::viewDouble(training, scratch);
     if (!stem::comm::has_positive_range(tv))
         throw Error("lloyds: training set must span a positive range", 0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
     if (initCodebook.numel() == 0u)
@@ -257,7 +258,7 @@ void lloyds(const Value &training, const Value &initCodebook, const Value &tol, 
         if (k < 1) throw Error("lloyds: ini_codebook count must be positive", 0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
         llRes = stem::comm::lloyds(tv, keel::as<keel::usize>(k), tolVal, scratch.allocator());
     } else {
-        llRes = stem::comm::lloyds(tv, initCodebook.viewDouble(scratch), tolVal, scratch.allocator());
+        llRes = stem::comm::lloyds(tv, coerce::viewDouble(initCodebook, scratch), tolVal, scratch.allocator());
     }
     if (!llRes.is_ok())
         throw Error("lloyds: invalid initial codebook or parameters", 0, 0, "lloyds", "", "numkit:lloyds:InvalidINI_CODEBOOK");
@@ -280,9 +281,9 @@ void dpcmenco(const Value &sig, const Value &codebook, const Value &partition, c
     keel::Array<keel::usize> idx(n, 0u, scratch.allocator());
     Value qerr = (n == 0u) ? Value::matrix(1u, 0u, ValueType::DOUBLE, mr)
                            : Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    keel::discard(stem::comm::dpcm_encode(sig.viewDouble(scratch), codebook.viewDouble(scratch),
-                                  partition.viewDouble(scratch), predictor.viewDouble(scratch),
-                                  idx.as_mut_ref(), {qerr.doubleDataMut(), n}, scratch.allocator()));
+    keel::discard(stem::comm::dpcm_encode(coerce::viewDouble(sig, scratch), coerce::viewDouble(codebook, scratch),
+                                  coerce::viewDouble(partition, scratch), coerce::viewDouble(predictor, scratch),
+                                  idx.as_mut_ref(), {qerr.dataMut<keel::f64>(), n}, scratch.allocator()));
     if (!outs.empty()) outs[0] = numkit::fromVectorDouble(idx.as_ref(), true, mr);
     if (outs.size() >= 2u) outs[1] = keel::move(qerr);
 }
@@ -297,15 +298,15 @@ void dpcmdeco(const Value &indx, const Value &codebook, const Value &predictor,
     keel::Array<keel::usize> iv(n, 0u, scratch.allocator());
     if (n > 0u) {
         detail::throwIfErr(
-            stem::comm::dpcm_validate_indices(indx.viewDouble(scratch), codebook.numel(), iv.as_mut_ref()),
+            stem::comm::dpcm_validate_indices(coerce::viewDouble(indx, scratch), codebook.numel(), iv.as_mut_ref()),
             "dpcmdeco", "numkit:dpcmdeco:OutOfRange", "dpcmdeco: index out of codebook range");
     }
     const bool row = isRowVec(indx);
     Value sig = Value::matrix(row ? 1u : n, row ? n : 1u, ValueType::DOUBLE, mr);
     Value qerr = Value::matrix(row ? 1u : n, row ? n : 1u, ValueType::DOUBLE, mr);
     if (n > 0u) {
-        keel::discard(stem::comm::dpcm_decode(iv.as_ref(), codebook.viewDouble(scratch), predictor.viewDouble(scratch),
-                                      {sig.doubleDataMut(), n}, {qerr.doubleDataMut(), n}, scratch.allocator()));
+        keel::discard(stem::comm::dpcm_decode(iv.as_ref(), coerce::viewDouble(codebook, scratch), coerce::viewDouble(predictor, scratch),
+                                      {sig.dataMut<keel::f64>(), n}, {qerr.dataMut<keel::f64>(), n}, scratch.allocator()));
     }
     if (!outs.empty()) outs[0] = keel::move(sig);
     if (outs.size() >= 2u) outs[1] = keel::move(qerr);
@@ -325,7 +326,7 @@ void dpcmopt(const Value &training, const Value &ord, const Value &ini,
         throw Error("The size of the training set is not large enough for the given predictor order.", 0, 0, "dpcmopt", "", "numkit:dpcmopt:InvalidInput");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = training.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(training, scratch);
     keel::Result<stem::comm::DpcmOptResult> optRes = keel::ErrorCode::InvalidArgument;
     if (ini.isEmpty()) {
         optRes = stem::comm::dpcm_opt(xv, ordVal, scratch.allocator());
@@ -334,7 +335,7 @@ void dpcmopt(const Value &training, const Value &ord, const Value &ini,
         if (k < 1) throw Error("lloyds: ini_codebook count must be positive", 0, 0, "lloyds", "", "numkit:lloyds:NonPositiveINI_CODEBOOK");
         optRes = stem::comm::dpcm_opt(xv, ordVal, keel::as<keel::usize>(k), scratch.allocator());
     } else {
-        optRes = stem::comm::dpcm_opt(xv, ordVal, ini.viewDouble(scratch), scratch.allocator());
+        optRes = stem::comm::dpcm_opt(xv, ordVal, coerce::viewDouble(ini, scratch), scratch.allocator());
     }
     if (!optRes.is_ok()) throw Error("lloyds: training set must span a positive range", 0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
     const auto &res = *optRes;

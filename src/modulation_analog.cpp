@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -41,7 +42,7 @@ Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 iniPh
     if (rows == 0u || cols == 0u) return Value::matrix(d.rows(), d.cols(), outTy, mr);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto yv = y.viewDouble(scratch);
+    const auto yv = coerce::viewDouble(y, scratch);
     const keel::MatRef<keel::f64> inMat(yv, rows, cols);
     keel::Array<keel::f64> outBuf(rows * cols, 0.0, scratch.allocator());
     const keel::MutMatRef<keel::f64> outMat(outBuf.as_mut_ref(), rows, cols);
@@ -51,7 +52,7 @@ Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 iniPh
                         0, 0, fn, "", keel::format("numkit:{}:BadFilter", fn));
         detail::throwIfErr(
             stem::comm::coherent_demod_2d_lpf(inMat, fc, fs, iniPhase, dcOffset,
-                                              num.viewDouble(scratch), den.viewDouble(scratch),
+                                              coerce::viewDouble(num, scratch), coerce::viewDouble(den, scratch),
                                               outMat, scratch.allocator()),
             fn, keel::format("numkit:{}:BadFilter", fn).c_str(), "invalid LPF filter coefficients");
     } else {
@@ -72,7 +73,7 @@ keel::Array<keel::f64> parseMskInitPhases(const Value &phArg, keel::usize nCols,
     if (phArg.numel() == 1u) {
         phases.resize(nCols, phArg.toScalar());
     } else if (phArg.numel() == nCols) {
-        const auto pv = phArg.viewDouble(scratch);
+        const auto pv = coerce::viewDouble(phArg, scratch);
         phases.resize(nCols, 0.0);
         keel::copy_n(pv.data(), nCols, phases.data());
     } else {
@@ -231,7 +232,7 @@ void mskmod(const Value &x, const Value &nsamp, const Value &arg3, const Value &
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u8> bits(h * w, 0u, scratch.allocator());
-    if (!x.tryCopyBits01(bits.as_mut_ref()))
+    if (!coerce::tryCopyBits01(x, bits.as_mut_ref()))
         throw Error("mskmod: input must be binary (0 or 1)", 0, 0, "mskmod", "", "numkit:mskmod:NotBinary");
     const auto phases = parseMskInitPhases(phVal ? *phVal : Value(), w, "mskmod", scratch);
 
@@ -297,7 +298,7 @@ void mskdemod(const Value &y, const Value &nsamp, const Value &arg3, const Value
 
     detail::throwIfErr(
         stem::comm::msk_demod_2d_channels(
-            keel::MatRef<keel::c64>(y.viewComplex(scratch), h, w), nSamp, nondiff, phases.as_ref(),
+            keel::MatRef<keel::c64>(coerce::viewComplex(y, scratch), h, w), nSamp, nondiff, phases.as_ref(),
             keel::MutMatRef<keel::u8>(outBits.as_mut_ref(), nSym, w), phOut.as_mut_ref(), stRef),
         "mskdemod", "numkit:mskdemod:Error", "mskdemod: demodulation failed");
 

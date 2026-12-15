@@ -64,8 +64,8 @@ TEST_F(VitdecTest, PublicApi)
                              Value(), Value(), Value(), Value(), Value(), Value(),
                              engine.allocator());
     ASSERT_EQ(dec.numel(), 4u);
-    EXPECT_DOUBLE_EQ(dec.doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(dec.doubleData()[1], 0.0);
-    EXPECT_DOUBLE_EQ(dec.doubleData()[2], 1.0);
-    EXPECT_DOUBLE_EQ(dec.doubleData()[3], 1.0);
+    EXPECT_DOUBLE_EQ(dec.data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(dec.data<keel::f64>()[1], 0.0);
+    EXPECT_DOUBLE_EQ(dec.data<keel::f64>()[2], 1.0);
+    EXPECT_DOUBLE_EQ(dec.data<keel::f64>()[3], 1.0);
 }

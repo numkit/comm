@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -73,7 +74,7 @@ void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings
             mapKind == ApskMapKind::EqualGray
                 ? "apsk: 'gray' SymbolMapping requires equal power-of-2 ring sizes"
                 : "apsk: 'contourwise-gray' requires ring sizes divisible by 4 and power-of-2 total M");
-        keel::vmath::convert(grayMap.as_ref(), keel::MutArrayRef<keel::f64>(mp.doubleDataMut(), nTot));
+        keel::vmath::convert(grayMap.as_ref(), keel::MutArrayRef<keel::f64>(mp.dataMut<keel::f64>(), nTot));
     }
 }
 
@@ -85,7 +86,7 @@ keel::Array<keel::c64> buildApskConstellation(
     if (!mVal.isNumeric() || mVal.isComplex() || !radiiVal.isNumeric() || radiiVal.isComplex())
         throw Error(keel::format("{}: M and radii must be real numeric vectors", fn),
                     0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
-    const auto mD = mVal.viewDouble(scratch);
+    const auto mD = coerce::viewDouble(mVal, scratch);
     if (mD.size() < 2u)
         throw Error(keel::format("{}: M must contain at least 2 rings", fn),
                     0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
@@ -95,7 +96,7 @@ keel::Array<keel::c64> buildApskConstellation(
         throw Error(keel::format("{}: M must contain positive integers >= 1", fn),
                     0, 0, fn, "", keel::format("numkit:{}:BadM", fn));
     const keel::usize nTot = *totRes;
-    const auto rD = radiiVal.viewDouble(scratch);
+    const auto rD = coerce::viewDouble(radiiVal, scratch);
     if (rD.size() != rings.size())
         throw Error(keel::format("{}: M and radii must have equal length", fn),
                     0, 0, fn, "", keel::format("numkit:{}:DimMismatch", fn));
@@ -111,9 +112,9 @@ keel::Array<keel::c64> buildApskConstellation(
 
     keel::Array<keel::f64> pVec(scratch.allocator());
     if (po.numel() == 1u) {
-        pVec.resize(rings.size(), po.viewDouble(scratch)[0]);
+        pVec.resize(rings.size(), coerce::viewDouble(po, scratch)[0]);
     } else if (po.numel() > 0u) {
-        const auto pv = po.viewDouble(scratch);
+        const auto pv = coerce::viewDouble(po, scratch);
         pVec.resize(pv.size(), 0.0);
         keel::copy_n(pv.data(), pv.size(), pVec.data());
     }
@@ -121,7 +122,7 @@ keel::Array<keel::c64> buildApskConstellation(
     if (!mp.isEmpty()) {
         mapVec.resize(nTot, 0);
         if (!stem::comm::validate_permutation_0_to_m(
-                mp.viewDouble(scratch), nTot, mapVec.as_mut_ref(), scratch.allocator()))
+                coerce::viewDouble(mp, scratch), nTot, mapVec.as_mut_ref(), scratch.allocator()))
             throw Error(keel::format("{}: SymbolMapping must be a permutation of 0..sum(M)-1", fn),
                         0, 0, fn, "", keel::format("numkit:{}:Mapping", fn));
     }
@@ -146,11 +147,11 @@ Value scaleConstellationUnitPower(const Value &c, const char *fn, keel::Allocato
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (c.isComplex()) {
         keel::Array<keel::c64> out(m, keel::c64(0.0, 0.0), scratch.allocator());
-        keel::discard(stem::comm::scale_unit_power_complex(c.viewComplex(scratch), out.as_mut_ref()));
+        keel::discard(stem::comm::scale_unit_power_complex(coerce::viewComplex(c, scratch), out.as_mut_ref()));
         return fromBuffer(c.dims(), out.as_ref(), ValueType::COMPLEX, mr);
     }
     keel::Array<keel::f64> out(m, 0.0, scratch.allocator());
-    keel::discard(stem::comm::scale_unit_power_real(c.viewDouble(scratch), out.as_mut_ref()));
+    keel::discard(stem::comm::scale_unit_power_real(coerce::viewDouble(c, scratch), out.as_mut_ref()));
     return fromBuffer(c.dims(), out.as_ref(), ValueType::DOUBLE, mr);
 }
 
@@ -178,17 +179,17 @@ Value genqammod(const Value &x, const Value &constellation, keel::ArrayRef<Value
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::check_and_convert_symbols(xEff.viewDouble(scratch), keel::as<keel::i32>(mTotal), syms.as_mut_ref()),
+        stem::comm::check_and_convert_symbols(coerce::viewDouble(xEff, scratch), keel::as<keel::i32>(mTotal), syms.as_mut_ref()),
         "genqammod", "numkit:genqammod:OutOfRange", "genqammod: index out of range [0, M-1]");
 
     if (c.isComplex()) {
         keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
-        if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), c.viewComplex(scratch), cbuf.as_mut_ref()));
+        if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), coerce::viewComplex(c, scratch), cbuf.as_mut_ref()));
         return fromBuffer(xEff.dims(), cbuf.as_ref(),
                                  cSng ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
     }
     keel::Array<keel::f64> rbuf(n, 0.0, scratch.allocator());
-    if (n > 0u) keel::discard(stem::comm::genqam_mod_real(syms.as_ref(), c.viewDouble(scratch), rbuf.as_mut_ref()));
+    if (n > 0u) keel::discard(stem::comm::genqam_mod_real(syms.as_ref(), coerce::viewDouble(c, scratch), rbuf.as_mut_ref()));
     return fromBuffer(xEff.dims(), rbuf.as_ref(),
                              cSng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
@@ -203,7 +204,7 @@ Value genqamdemod(const Value &y, const Value &constellation, keel::ArrayRef<Val
     if (c.numel() == 0u)
         throw Error("genqamdemod: constellation must be non-empty", 0, 0, "genqamdemod", "", "numkit:genqamdemod:EmptyConst");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    return detail::demodConstellation(y, c.viewComplex(scratch), nvOpts, "genqamdemod", mr);
+    return detail::demodConstellation(y, coerce::viewComplex(c, scratch), nvOpts, "genqamdemod", mr);
 }
 
 Value apskmod(const Value &x, const Value &m, const Value &radii, keel::ArrayRef<Value> opts,
@@ -222,7 +223,7 @@ Value apskmod(const Value &x, const Value &m, const Value &radii, keel::ArrayRef
     const keel::usize nx = xEff.numel();
     keel::Array<keel::i32> syms(nx, 0, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::check_and_convert_symbols(xEff.viewDouble(scratch), keel::as<keel::i32>(cset.size()), syms.as_mut_ref()),
+        stem::comm::check_and_convert_symbols(coerce::viewDouble(xEff, scratch), keel::as<keel::i32>(cset.size()), syms.as_mut_ref()),
         "apskmod", "numkit:apskmod:OutOfRange", "apskmod: input index out of range [0, sum(M)-1]");
 
     keel::Array<keel::c64> cbuf(nx, keel::c64(0.0, 0.0), scratch.allocator());
@@ -276,7 +277,7 @@ Value fskmod(const Value &x, const Value &m, const Value &freqSep, const Value &
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::i32> syms(x.numel(), 0, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::check_and_convert_symbols(x.viewDouble(scratch), mVal, syms.as_mut_ref()),
+        stem::comm::check_and_convert_symbols(coerce::viewDouble(x, scratch), mVal, syms.as_mut_ref()),
         "fskmod", "numkit:fskmod:OutOfRange", "fskmod: symbols must be integers in [0, M-1]");
 
     Value out = rowVec ? Value::matrix(1u, hOut, ValueType::COMPLEX, mr)
@@ -285,7 +286,7 @@ Value fskmod(const Value &x, const Value &m, const Value &freqSep, const Value &
         stem::comm::fsk_mod_2d(
             keel::MatRef<keel::i32>(syms.as_ref(), h, w), mVal, sepVal, nVal, fsVal,
             cont.equals_ignore_ascii_case("cont"), ord,
-            keel::MutMatRef<keel::c64>({out.complexDataMut(), hOut * w}, hOut, w)),
+            keel::MutMatRef<keel::c64>({out.dataMut<keel::c64>(), hOut * w}, hOut, w)),
         "fskmod", "numkit:fskmod:Nyquist", "fskmod: invalid frequency separation (exceeds Nyquist)");
     return out;
 }
@@ -319,7 +320,7 @@ Value fskdemod(const Value &y, const Value &m, const Value &freqSep, const Value
     keel::Array<keel::i32> syms(nSym * w, 0, scratch.allocator());
     detail::throwIfErr(
         stem::comm::fsk_demod_2d(
-            keel::MatRef<keel::c64>(y.viewComplex(scratch), h, w), mVal, sepVal, nVal, fsVal, ord,
+            keel::MatRef<keel::c64>(coerce::viewComplex(y, scratch), h, w), mVal, sepVal, nVal, fsVal, ord,
             keel::MutMatRef<keel::i32>(syms.as_mut_ref(), nSym, w), scratch.allocator()),
         "fskdemod", "numkit:fskdemod:Nyquist", "fskdemod: invalid frequency separation (exceeds Nyquist)");
     return fromBuffer(rowVec ? Dims(1u, nSym) : Dims(nSym, w), syms.as_ref(), ValueType::DOUBLE, mr);

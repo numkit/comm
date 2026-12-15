@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/specfun.h>
 
 namespace numkit::comm {
@@ -43,10 +44,10 @@ Value qfunc(const Value &x, keel::Allocator *mr)
     if (n == 0u) return Value::like(x, outTy, mr);
     Value out = Value::like(x, ValueType::DOUBLE, mr);
     if (x.isScalar()) {
-        out.doubleDataMut()[0] = stem::comm::qfunc(x.toScalar());
+        out.dataMut<keel::f64>()[0] = stem::comm::qfunc(x.toScalar());
     } else {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::discard(stem::comm::qfunc_array(x.viewDouble(scratch), {out.doubleDataMut(), n}));
+        keel::discard(stem::comm::qfunc_array(coerce::viewDouble(x, scratch), {out.dataMut<keel::f64>(), n}));
     }
     return (outTy == ValueType::SINGLE) ? detail::castOutputDataType(out, ValueType::SINGLE, mr) : out;
 }
@@ -173,9 +174,9 @@ void berawgn(const Value &ebNo, const Value &modType, const Value &m, keel::Arra
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         detail::throwIfErr(
             stem::comm::ber_awgn_ex_array(
-                ebNo.viewDouble(scratch), modEx, mVal, diffOrNoncoh, modIndex, kMin,
-                {outBer.doubleDataMut(), n},
-                outs.size() >= 2u ? keel::MutArrayRef<keel::f64>(outSer.doubleDataMut(), n)
+                coerce::viewDouble(ebNo, scratch), modEx, mVal, diffOrNoncoh, modIndex, kMin,
+                {outBer.dataMut<keel::f64>(), n},
+                outs.size() >= 2u ? keel::MutArrayRef<keel::f64>(outSer.dataMut<keel::f64>(), n)
                                   : keel::MutArrayRef<keel::f64>()),
             "berawgn", "numkit:berawgn:invalid", "berawgn: invalid inputs");
     }
@@ -192,7 +193,7 @@ Value noisebw(const Value &num, const Value &den, const Value &nSamp, const Valu
     if (!keel::is_finite(fsVal) || !(fsVal > 0.0))
         throw Error("noisebw: Fs must be positive and finite", 0, 0, "noisebw", "", "numkit:noisebw:fs");
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto r = stem::comm::noise_bw(num.viewDouble(scratch), den.viewDouble(scratch), nVal, fsVal);
+    const auto r = stem::comm::noise_bw(coerce::viewDouble(num, scratch), coerce::viewDouble(den, scratch), nVal, fsVal);
     if (!r.is_ok()) throw Error("noisebw: invalid filter coefficients", 0, 0, "noisebw", "", "numkit:noisebw:filter");
     return Value::scalar(*r, mr);
 }
@@ -218,8 +219,8 @@ void berconfint(const Value &numErrs, const Value &numBits, const Value &level,
     if (!outs.empty()) outs[0] = Value::scalar(ber, mr);
     if (outs.size() >= 2u) {
         Value ci = Value::matrix(1, 2, ValueType::DOUBLE, mr);
-        ci.doubleDataMut()[0] = lo;
-        ci.doubleDataMut()[1] = hi;
+        ci.dataMut<keel::f64>()[0] = lo;
+        ci.dataMut<keel::f64>()[1] = hi;
         outs[1] = keel::move(ci);
     }
 }
@@ -299,8 +300,8 @@ Value convertSNR(const Value &snrIn, const Value &inMode, keel::ArrayRef<Value> 
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         detail::throwIfErr(
             stem::comm::convert_snr_ex_array(
-                snrIn.viewDouble(scratch), toSnrMode(inLow), toSnrMode(outLow),
-                bps, codingRate, sps, nFft, nAct, isRealSig, {out.doubleDataMut(), n}),
+                coerce::viewDouble(snrIn, scratch), toSnrMode(inLow), toSnrMode(outLow),
+                bps, codingRate, sps, nFft, nAct, isRealSig, {out.dataMut<keel::f64>(), n}),
             "convertSNR", "numkit:convertSNR:invalidParam", "convertSNR: invalid SNR conversion parameter");
     }
     return (outTy == ValueType::SINGLE) ? detail::castOutputDataType(out, ValueType::SINGLE, mr) : out;

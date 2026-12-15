@@ -73,6 +73,6 @@ TEST_F(ConvencTest, PublicApi)
                                *engine.getVariable("t"), Value(), Value(), engine.allocator());
     ASSERT_EQ(code.numel(), 16u);
     double s = 0.0;
-    for (keel::usize i = 0; i < code.numel(); ++i) s += code.doubleData()[i];
+    for (keel::usize i = 0; i < code.numel(); ++i) s += code.data<keel::f64>()[i];
     EXPECT_DOUBLE_EQ(s, 11.0);
 }

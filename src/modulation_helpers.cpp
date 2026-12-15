@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm::detail {
 
@@ -162,11 +163,11 @@ Value packBits2D(const Value &bits, keel::usize bps, const char *fn, keel::Alloc
     Value syms = rowVec ? Value::matrix(1u, nSyms, ValueType::DOUBLE, mr)
                         : Value::matrix(nSyms, nCols, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = bits.viewDouble(scratch);
+    const auto xv = numkit::coerce::viewDouble(bits, scratch);
     const keel::MatRef<keel::f64> inMat = rowVec ? keel::MatRef<keel::f64>(xv, w, 1u)
                                                  : keel::MatRef<keel::f64>(xv, h, w);
     const keel::MutMatRef<keel::f64> outMat(
-        keel::MutArrayRef<keel::f64>(syms.doubleDataMut(), nSyms * nCols), nSyms, nCols);
+        keel::MutArrayRef<keel::f64>(syms.dataMut<keel::f64>(), nSyms * nCols), nSyms, nCols);
     if (!stem::comm::pack_bits_to_symbols_2d(inMat, bps, outMat).is_ok())
         throw Error(keel::format("{}: bit input must contain only 0 and 1", fn),
                     0, 0, fn, "", keel::format("numkit:{}:InvalidBit", fn));
@@ -200,7 +201,7 @@ Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation
             const auto mode = (opts.outKind == DemodOutKind::ApproxLlr)
                 ? stem::comm::SoftDemodMode::ApproxLlr : stem::comm::SoftDemodMode::ExactLlr;
             throwIfErr(stem::comm::constellation_llr(
-                y.viewComplex(scratch), constellation, opts.noiseVar, mode, llrOut.as_mut_ref()),
+                numkit::coerce::viewComplex(y, scratch), constellation, opts.noiseVar, mode, llrOut.as_mut_ref()),
                 fn, keel::format("numkit:{}:LLR", fn).c_str(), "failed LLR demodulation");
         }
         return fromBuffer(outDims, llrOut.as_ref(), targetType, mr);
@@ -208,7 +209,7 @@ Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation
 
     keel::Array<keel::i32> idx(n, 0, scratch.allocator());
     if (n > 0u) {
-        throwIfErr(stem::comm::genqam_demod(y.viewComplex(scratch), constellation, idx.as_mut_ref()),
+        throwIfErr(stem::comm::genqam_demod(numkit::coerce::viewComplex(y, scratch), constellation, idx.as_mut_ref()),
                    fn, keel::format("numkit:{}:Demod", fn).c_str(), "demodulation failed");
     }
     if (opts.outKind == DemodOutKind::Bit) {

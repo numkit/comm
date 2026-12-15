@@ -95,5 +95,5 @@ TEST_F(Poly2trellisTest, PublicApi)
     EXPECT_EQ(ns.dims().rows(), 4u);
     EXPECT_EQ(ns.dims().cols(), 2u);
     // ns(4,2) 1-based = (row 3, col 1) col-major -> index 1*4 + 3 = 7
-    EXPECT_DOUBLE_EQ(ns.doubleData()[1 * 4 + 3], 3.0);
+    EXPECT_DOUBLE_EQ(ns.data<keel::f64>()[1 * 4 + 3], 3.0);
 }

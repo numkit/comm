@@ -62,8 +62,8 @@ TEST_F(CyclpolyTest, PublicApi)
     Value p = comm::cyclpoly(Value::scalar(7.0), Value::scalar(4.0), Value(), engine.allocator());
     ASSERT_EQ(p.dims().rows(), 1u);
     ASSERT_EQ(p.dims().cols(), 4u);
-    EXPECT_DOUBLE_EQ(p.doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(p.doubleData()[1], 0.0);
-    EXPECT_DOUBLE_EQ(p.doubleData()[2], 1.0);
-    EXPECT_DOUBLE_EQ(p.doubleData()[3], 1.0);
+    EXPECT_DOUBLE_EQ(p.data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(p.data<keel::f64>()[1], 0.0);
+    EXPECT_DOUBLE_EQ(p.data<keel::f64>()[2], 1.0);
+    EXPECT_DOUBLE_EQ(p.data<keel::f64>()[3], 1.0);
 }

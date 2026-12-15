@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::comm {
 
@@ -76,7 +77,7 @@ void parseOfdmDemodOpts(const Value &a4, const Value &a5, const Value &a6, const
 keel::Array<keel::usize> convertIdx1To0(const Value &v, keel::usize nfft, const char *fn, keel::ArenaTemp &scratch)
 {
     if (v.isEmpty()) return keel::Array<keel::usize>(scratch.allocator());
-    const auto dv = v.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(v, scratch);
     keel::Array<keel::usize> out(dv.size(), 0u, scratch.allocator());
     detail::throwIfErr(
         stem::comm::convert_ofdm_indices_1to0(dv, nfft, out.as_mut_ref()),
@@ -111,7 +112,7 @@ Value ofdmmod(const Value &x, const Value &nfft, const Value &cplen,
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> cpLens(nSym, 0u, scratch.allocator());
     detail::throwIfErr(
-        stem::comm::parse_ofdm_cplens(cplen.viewDouble(scratch), nSym, nfftU, cpLens.as_mut_ref()),
+        stem::comm::parse_ofdm_cplens(coerce::viewDouble(cplen, scratch), nSym, nfftU, cpLens.as_mut_ref()),
         "ofdmmod", "numkit:ofdmmod:badparam", "ofdmmod: cplen must satisfy 0 <= cplen <= nfft");
     const auto null0 = convertIdx1To0(nullVal, nfftU, "ofdmmod", scratch);
     const auto pilot0 = convertIdx1To0(pilotVal, nfftU, "ofdmmod", scratch);
@@ -123,10 +124,10 @@ Value ofdmmod(const Value &x, const Value &nfft, const Value &cplen,
 
     keel::Array<keel::c64> cbuf(totalSamples * nTx, keel::c64(0.0, 0.0), scratch.allocator());
     const keel::ArrayRef<keel::c64> pilRef = pilotsData.isEmpty()
-        ? keel::ArrayRef<keel::c64>{} : pilotsData.viewComplex(scratch);
+        ? keel::ArrayRef<keel::c64>{} : coerce::viewComplex(pilotsData, scratch);
     detail::throwIfErr(
         stem::comm::ofdm_mod_ex(
-            x.viewComplex(scratch), nData, nSym, nTx, nfftU, cpLens.as_ref(), null0.as_ref(), pilot0.as_ref(),
+            coerce::viewComplex(x, scratch), nData, nSym, nTx, nfftU, cpLens.as_ref(), null0.as_ref(), pilot0.as_ref(),
             pilRef, os, keel::MutMatRef<keel::c64>(cbuf.as_mut_ref(), totalSamples, nTx), scratch.allocator()),
         "ofdmmod", "numkit:ofdmmod:badConfig", "ofdmmod: invalid subcarrier/pilot configuration");
 
@@ -158,7 +159,7 @@ void ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Valu
     const keel::usize nRx = yd.cols();
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto cpRaw = cplen.viewDouble(scratch);
+    const auto cpRaw = coerce::viewDouble(cplen, scratch);
     const keel::usize nfftOs = keel::as<keel::usize>(keel::round(keel::as<keel::f64>(nfftU) * os));
     keel::usize nSym = 0u;
     if (cpRaw.size() > 1u) {
@@ -190,7 +191,7 @@ void ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Valu
                                     keel::c64(0.0, 0.0), scratch.allocator());
     detail::throwIfErr(
         stem::comm::ofdm_demod_ex(
-            keel::MatRef<keel::c64>(y.viewComplex(scratch), nTime, nRx), nfftU, cpLens.as_ref(),
+            keel::MatRef<keel::c64>(coerce::viewComplex(y, scratch), nTime, nRx), nfftU, cpLens.as_ref(),
             hasSymOff ? symOffVal : keel::Limits<keel::usize>::kMax, null0.as_ref(), pilot0.as_ref(), os,
             dataBuf.as_mut_ref(), pilotBuf.as_mut_ref(), scratch.allocator()),
         "ofdmdemod", "numkit:ofdmdemod:badSymOff", "ofdmdemod: invalid length or symoffset > cplen");

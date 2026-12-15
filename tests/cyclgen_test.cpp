@@ -67,5 +67,5 @@ TEST_F(CyclgenTest, PublicApi)
     ASSERT_EQ(h.dims().cols(), 7u);
     ASSERT_EQ(g.dims().rows(), 4u);
     // h(1,1) = 1 (identity block start)
-    EXPECT_DOUBLE_EQ(h.doubleData()[0], 1.0);
+    EXPECT_DOUBLE_EQ(h.data<keel::f64>()[0], 1.0);
 }
