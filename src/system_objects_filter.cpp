@@ -62,7 +62,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
 {
     argcheck::checkNargin(args.size(), 1u, 1u, "comm.RaisedCosineFilter.step");
     auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-    auto &p = *static_cast<RaisedCosinePayload *>(self.objectStateMut()->native.get());
+    auto &p = *static_cast<RaisedCosinePayload *>(objects::stateMut(self)->native.get());
     p.ensureTaps(mr);
     const Value &x = args[0];
     const keel::usize nr = x.dims().rows(), nc = x.dims().cols();
@@ -111,7 +111,7 @@ BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
     cls.subsref = &rcosStepImpl;
     cls.methods.put(keel::String::from("step"), &rcosStepImpl);
     auto resetFn = [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &) {
-        auto &p = *static_cast<RaisedCosinePayload *>(self.objectStateMut()->native.get());
+        auto &p = *static_cast<RaisedCosinePayload *>(objects::stateMut(self)->native.get());
         p.delayState.clear();
         p.delayCols = 0u;
         if (!outs.empty()) outs[0] = Value();
@@ -120,7 +120,7 @@ BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
     cls.methods.put(keel::String::from("release"), resetFn);
     cls.methods.put(keel::String::from("coeffs"), [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &ctx) {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-        auto &p = *static_cast<RaisedCosinePayload *>(self.objectStateMut()->native.get());
+        auto &p = *static_cast<RaisedCosinePayload *>(objects::stateMut(self)->native.get());
         p.ensureTaps(mr);
         Value s = Value::structure(mr);
         s.setFieldAll("Numerator", numkit::fromVectorDouble(p.taps.as_ref(), true, mr));
@@ -128,7 +128,7 @@ BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
     });
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-        const auto &p = *static_cast<const RaisedCosinePayload *>(self.objectStateConst()->native.get());
+        const auto &p = *static_cast<const RaisedCosinePayload *>(objects::stateConst(self)->native.get());
         if (name.equals_ignore_ascii_case("Shape")) { out = Value::fromString(p.sqrtShape ? "Square root" : "Normal", mr); return true; }
         if (name.equals_ignore_ascii_case("RolloffFactor")) { out = Value::scalar(p.rolloff, mr); return true; }
         if (name.equals_ignore_ascii_case("FilterSpanInSymbols")) { out = Value::scalar(keel::as<keel::f64>(p.span), mr); return true; }
@@ -176,7 +176,7 @@ void awgnChanStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel
 {
     argcheck::checkNargin(args.size(), 1u, 2u, "comm.AWGNChannel.step");
     auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-    const auto &p = *static_cast<const AwgnChannelPayload *>(self.objectStateConst()->native.get());
+    const auto &p = *static_cast<const AwgnChannelPayload *>(objects::stateConst(self)->native.get());
     const Value &x = args[0];
     keel::f64 noiseVar = p.variance;
     if (p.noiseMethod.equals_ignore_ascii_case("Signal to noise ratio (SNR)"))
@@ -230,7 +230,7 @@ Value raisedCosineTransmitFilter(keel::ArrayRef<Value> opts, keel::Allocator *mr
     detail::forEachNv(opts, "comm.RaisedCosineTransmitFilter", *payload, rcosApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.RaisedCosineTransmitFilter", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.RaisedCosineTransmitFilter", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value raisedCosineReceiveFilter(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -241,7 +241,7 @@ Value raisedCosineReceiveFilter(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     detail::forEachNv(opts, "comm.RaisedCosineReceiveFilter", *payload, rcosApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.RaisedCosineReceiveFilter", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.RaisedCosineReceiveFilter", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value awgnChannel(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -251,7 +251,7 @@ Value awgnChannel(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     detail::forEachNv(opts, "comm.AWGNChannel", *payload, awgnChanApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.AWGNChannel", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.AWGNChannel", keel::move(st), /*isHandle=*/true, a);
 }
 
 namespace detail {

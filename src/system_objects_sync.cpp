@@ -63,7 +63,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
 {
     argcheck::checkNargin(args.size(), 1u, 1u, "comm.CRC.step");
     auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-    const auto &p = *static_cast<const CrcPayload *>(self.objectStateConst()->native.get());
+    const auto &p = *static_cast<const CrcPayload *>(objects::stateConst(self)->native.get());
     const Value &x = args[0];
     const keel::usize deg = (p.poly.size() > 1u) ? (p.poly.size() - 1u) : 0u;
     const keel::usize n = x.numel();
@@ -136,8 +136,8 @@ struct OfdmPayload final : public NativePayload {
 
 void ofdmApplyArgs(OfdmPayload &p, keel::ArrayRef<Value> args)
 {
-    if (!args.empty() && args[0].isObject() && args[0].objectClassNameRef() == "comm.OFDMModulator") {
-        if (const ObjectState *os = args[0].objectStateConst(); os && os->native) {
+    if (!args.empty() && args[0].isObject() && objects::classNameRef(args[0]) == "comm.OFDMModulator") {
+        if (const ObjectState *os = objects::stateConst(args[0]); os && os->native) {
             const auto &src = *static_cast<const OfdmPayload *>(os->native.get());
             p.fftLength = src.fftLength; p.guardLeft = src.guardLeft; p.guardRight = src.guardRight;
             p.cpLength = src.cpLength; p.numSymbols = src.numSymbols; p.insertDCNull = src.insertDCNull;
@@ -167,7 +167,7 @@ void ofdmStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
 {
     argcheck::checkNargin(args.size(), 1u, 2u, "comm.OFDM.step");
     auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-    const auto &p = *static_cast<const OfdmPayload *>(self.objectStateConst()->native.get());
+    const auto &p = *static_cast<const OfdmPayload *>(objects::stateConst(self)->native.get());
     const Value fftV = Value::scalar(keel::as<keel::f64>(p.fftLength), mr);
     const Value cpV = Value::scalar(keel::as<keel::f64>(p.cpLength), mr);
     outs[0] = p.isDemod
@@ -190,7 +190,7 @@ BuiltinClass makeOfdmClass(const char *clsName, bool isDemod)
     cls.methods.put(keel::String::from("release"), &detail::noopResetFn);
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-        const auto &p = *static_cast<const OfdmPayload *>(self.objectStateConst()->native.get());
+        const auto &p = *static_cast<const OfdmPayload *>(objects::stateConst(self)->native.get());
         if (name.equals_ignore_ascii_case("FFTLength")) { out = Value::scalar(keel::as<keel::f64>(p.fftLength), mr); return true; }
         if (name.equals_ignore_ascii_case("CyclicPrefixLength")) { out = Value::scalar(keel::as<keel::f64>(p.cpLength), mr); return true; }
         if (name.equals_ignore_ascii_case("NumSymbols")) { out = Value::scalar(keel::as<keel::f64>(p.numSymbols), mr); return true; }
@@ -272,7 +272,7 @@ BuiltinClass makeConstellationDiagramClass()
     cls.methods.put(keel::String::from("hide"), &detail::noopResetFn);
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-        const auto &p = *static_cast<const ConstellationPayload *>(self.objectStateConst()->native.get());
+        const auto &p = *static_cast<const ConstellationPayload *>(objects::stateConst(self)->native.get());
         if (name.equals_ignore_ascii_case("ReferenceConstellation")) { out = p.refConstellation; return true; }
         if (name.equals_ignore_ascii_case("SymbolsToDisplaySource")) { out = Value::fromString(p.symSource, mr); return true; }
         if (name.equals_ignore_ascii_case("SymbolsToDisplay")) { out = Value::scalar(keel::as<keel::f64>(p.symToDisplay), mr); return true; }
@@ -285,7 +285,7 @@ BuiltinClass makeConstellationDiagramClass()
         return false;
     };
     cls.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &) -> bool {
-        auto &p = *static_cast<ConstellationPayload *>(self.objectStateMut()->native.get());
+        auto &p = *static_cast<ConstellationPayload *>(objects::stateMut(self)->native.get());
         if (name.equals_ignore_ascii_case("ReferenceConstellation") || name.equals_ignore_ascii_case("SymbolsToDisplaySource") ||
             name.equals_ignore_ascii_case("SymbolsToDisplay") || name.equals_ignore_ascii_case("Name") ||
             name.equals_ignore_ascii_case("Title") || name.equals_ignore_ascii_case("ShowGrid") ||
@@ -333,7 +333,7 @@ void symSyncStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargou
 {
     argcheck::checkNargin(args.size(), 1u, 1u, "comm.SymbolSynchronizer.step");
     auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-    auto &p = *static_cast<SymbolSyncPayload *>(self.objectStateMut()->native.get());
+    auto &p = *static_cast<SymbolSyncPayload *>(objects::stateMut(self)->native.get());
     const Value &x = args[0];
     const bool isGardner = p.tedMethod.as_ref().find('G') != keel::kInvalidIndex ||
                            p.tedMethod.as_ref().find('g') != keel::kInvalidIndex;
@@ -366,7 +366,7 @@ BuiltinClass makeSymbolSyncClass()
     cls.subsref = &symSyncStepImpl;
     cls.methods.put(keel::String::from("step"), &symSyncStepImpl);
     auto resetFn = [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &) {
-        if (ObjectState *os = self.objectStateMut(); os && os->native)
+        if (ObjectState *os = objects::stateMut(self); os && os->native)
             stem::comm::symbol_sync_reset(static_cast<SymbolSyncPayload *>(os->native.get())->st);
         if (!outs.empty()) outs[0] = Value();
     };
@@ -374,7 +374,7 @@ BuiltinClass makeSymbolSyncClass()
     cls.methods.put(keel::String::from("release"), resetFn);
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-        const auto &p = *static_cast<const SymbolSyncPayload *>(self.objectStateConst()->native.get());
+        const auto &p = *static_cast<const SymbolSyncPayload *>(objects::stateConst(self)->native.get());
         if (name.equals_ignore_ascii_case("TimingErrorDetector")) { out = Value::fromString(p.tedMethod, mr); return true; }
         if (name.equals_ignore_ascii_case("SamplesPerSymbol")) { out = Value::scalar(keel::as<keel::f64>(p.sps), mr); return true; }
         if (name.equals_ignore_ascii_case("DampingFactor")) { out = Value::scalar(p.dampingFactor, mr); return true; }
@@ -383,7 +383,7 @@ BuiltinClass makeSymbolSyncClass()
         return false;
     };
     cls.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &) -> bool {
-        auto &p = *static_cast<SymbolSyncPayload *>(self.objectStateMut()->native.get());
+        auto &p = *static_cast<SymbolSyncPayload *>(objects::stateMut(self)->native.get());
         if (name.equals_ignore_ascii_case("TimingErrorDetector") || name.equals_ignore_ascii_case("SamplesPerSymbol") ||
             name.equals_ignore_ascii_case("DampingFactor") || name.equals_ignore_ascii_case("NormalizedLoopBandwidth") ||
             name.equals_ignore_ascii_case("DetectorGain")) {
@@ -406,7 +406,7 @@ Value crcGenerator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     crcApplyArgs(*payload, opts, a);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.CRCGenerator", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.CRCGenerator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value crcDetector(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -417,7 +417,7 @@ Value crcDetector(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     crcApplyArgs(*payload, opts, a);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.CRCDetector", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.CRCDetector", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value ofdmModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -428,7 +428,7 @@ Value ofdmModulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     ofdmApplyArgs(*payload, opts);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.OFDMModulator", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.OFDMModulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value ofdmDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -439,7 +439,7 @@ Value ofdmDemodulator(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     ofdmApplyArgs(*payload, opts);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.OFDMDemodulator", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.OFDMDemodulator", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value constellationDiagram(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -449,7 +449,7 @@ Value constellationDiagram(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     detail::forEachNv(opts, "comm.ConstellationDiagram", *payload, constDiagApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.ConstellationDiagram", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.ConstellationDiagram", keel::move(st), /*isHandle=*/true, a);
 }
 
 Value symbolSynchronizer(keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -459,7 +459,7 @@ Value symbolSynchronizer(keel::ArrayRef<Value> opts, keel::Allocator *mr)
     detail::forEachNv(opts, "comm.SymbolSynchronizer", *payload, symSyncApplyKV);
     auto st = keel::make_arc_in<ObjectState>(a, a);
     st->native = keel::move(payload);
-    return Value::object("comm.SymbolSynchronizer", keel::move(st), /*isHandle=*/true, a);
+    return objects::create("comm.SymbolSynchronizer", keel::move(st), /*isHandle=*/true, a);
 }
 
 namespace detail {

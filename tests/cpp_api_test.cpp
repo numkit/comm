@@ -4,6 +4,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/sys/rng_context.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/object.hpp>
 
 namespace {
 
@@ -103,11 +104,11 @@ TEST(CommCppApiTest, CodingAndSourceCoding)
 TEST(CommCppApiTest, SystemObjectConstructors)
 {
     const Value bc = comm::barkerCode();
-    EXPECT_EQ(bc.objectClassNameRef(), "comm.BarkerCode");
+    EXPECT_EQ(numkit::objects::classNameRef(bc), "comm.BarkerCode");
     const Value awgnObj = comm::awgnChannel();
-    EXPECT_EQ(awgnObj.objectClassNameRef(), "comm.AWGNChannel");
+    EXPECT_EQ(numkit::objects::classNameRef(awgnObj), "comm.AWGNChannel");
     const Value syncObj = comm::symbolSynchronizer();
-    EXPECT_EQ(syncObj.objectClassNameRef(), "comm.SymbolSynchronizer");
+    EXPECT_EQ(numkit::objects::classNameRef(syncObj), "comm.SymbolSynchronizer");
 }
 
 } // namespace

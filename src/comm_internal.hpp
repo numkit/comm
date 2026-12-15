@@ -66,8 +66,8 @@ inline void addClone(BuiltinClass &cls, const char *clsName)
                     [cname = keel::move(cname)](Value &self, keel::ArrayRef<Value>, keel::usize,
                                                 keel::MutArrayRef<Value> outs, CallContext &ctx) {
                         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
-                        if (const ObjectState *os = self.objectStateConst())
-                            outs[0] = Value::object(cname, os->deepCopy(mr), /*isHandle=*/true, mr);
+                        if (const ObjectState *os = numkit::objects::stateConst(self))
+                            outs[0] = numkit::objects::create(cname, os->deepCopy(mr), /*isHandle=*/true, mr);
                     });
 }
 
