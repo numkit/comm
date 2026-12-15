@@ -8,6 +8,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
+#include <numkit/value/struct_ops.hpp>
 
 using namespace numkit;
 
@@ -84,7 +85,7 @@ TEST_F(Poly2trellisTest, PublicApi)
                                  *engine.getVariable("g"), Value(), engine.allocator());
     ASSERT_TRUE(t.isStruct());
     ASSERT_EQ(t.numel(), 1u);
-    const auto &el = t.structArrayElem(0);
+    const auto &el = structs::arrayElem(t, 0);
     ASSERT_NE(el.get("numInputSymbols"), nullptr);
     ASSERT_NE(el.get("numStates"), nullptr);
     ASSERT_NE(el.get("nextStates"), nullptr);

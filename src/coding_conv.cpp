@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::comm {
 
@@ -33,7 +34,7 @@ bool checkTrellisDetail(const Value &t, keel::Allocator *alloc, TrellisBuffers *
     };
     if (!t.isStruct() || t.numel() != 1u)
         return fail("Trellis must be a 1-by-1 structure.");
-    const auto &el = t.structArrayElem(0);
+    const auto &el = structs::arrayElem(t, 0);
     const Value *nIv = el.get("numInputSymbols");
     const Value *nOv = el.get("numOutputSymbols");
     const Value *nSv = el.get("numStates");
@@ -207,12 +208,12 @@ Value poly2trellis(const Value &constraintLength, const Value &codeGenerator,
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:octal");
     const auto &tr = *trRes;
 
-    Value t = Value::structure(mr);
-    t.field("numInputSymbols") = Value::scalar(keel::as<keel::f64>(tr.num_input_symbols), mr);
-    t.field("numOutputSymbols") = Value::scalar(keel::as<keel::f64>(tr.num_output_symbols), mr);
-    t.field("numStates") = Value::scalar(keel::as<keel::f64>(tr.num_states), mr);
-    t.field("nextStates") = u32MatToValue(tr.next_states_view(), mr);
-    t.field("outputs") = u32MatToValue(tr.outputs_view(), mr);
+    Value t = structs::create(mr);
+    structs::fieldMut(t, "numInputSymbols") = Value::scalar(keel::as<keel::f64>(tr.num_input_symbols), mr);
+    structs::fieldMut(t, "numOutputSymbols") = Value::scalar(keel::as<keel::f64>(tr.num_output_symbols), mr);
+    structs::fieldMut(t, "numStates") = Value::scalar(keel::as<keel::f64>(tr.num_states), mr);
+    structs::fieldMut(t, "nextStates") = u32MatToValue(tr.next_states_view(), mr);
+    structs::fieldMut(t, "outputs") = u32MatToValue(tr.outputs_view(), mr);
     return t;
 }
 

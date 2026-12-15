@@ -4,6 +4,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace numkit::comm {
 
@@ -122,8 +123,8 @@ BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
         auto *mr = ctx.engine ? ctx.engine->allocator() : keel::default_allocator();
         auto &p = *static_cast<RaisedCosinePayload *>(objects::stateMut(self)->native.get());
         p.ensureTaps(mr);
-        Value s = Value::structure(mr);
-        s.setFieldAll("Numerator", numkit::fromVectorDouble(p.taps.as_ref(), true, mr));
+        Value s = structs::create(mr);
+        structs::setFieldAll(s, "Numerator", numkit::fromVectorDouble(p.taps.as_ref(), true, mr));
         outs[0] = keel::move(s);
     });
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &ctx) -> bool {
