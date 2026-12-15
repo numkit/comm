@@ -66,8 +66,8 @@ Value castOutputDataType(const Value &v, ValueType target, keel::Allocator *mr)
 {
     if (v.type() == target) return v;
     if (v.isComplex() && target == ValueType::COMPLEX_SINGLE)
-        return numkit::narrowDoubleToType(v, ValueType::SINGLE, mr);
-    return numkit::narrowDoubleToType(v, target, mr);
+        return numkit::coerce::narrowDoubleToType(v, ValueType::SINGLE, mr);
+    return numkit::coerce::narrowDoubleToType(v, target, mr);
 }
 
 keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn)
