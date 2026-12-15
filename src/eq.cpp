@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -93,7 +94,7 @@ Value rectpulse(const Value &x, const Value &nsamp, keel::Allocator *mr)
                 keel::MatRef<keel::c64>(x.viewComplex(scratch), inRows, inCols), un,
                 keel::MutMatRef<keel::c64>(cbuf.as_mut_ref(), outRows, inCols)));
         }
-        return Value::fromBuffer(outDims, cbuf.as_ref(),
+        return fromBuffer(outDims, cbuf.as_ref(),
                                  sng ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
     }
     keel::Array<keel::f64> rbuf(outRows * inCols, 0.0, scratch.allocator());
@@ -102,7 +103,7 @@ Value rectpulse(const Value &x, const Value &nsamp, keel::Allocator *mr)
             keel::MatRef<keel::f64>(x.viewDouble(scratch), inRows, inCols), un,
             keel::MutMatRef<keel::f64>(rbuf.as_mut_ref(), outRows, inCols)));
     }
-    return Value::fromBuffer(outDims, rbuf.as_ref(), sng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+    return fromBuffer(outDims, rbuf.as_ref(), sng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
 Value intdump(const Value &x, const Value &nsamp, keel::Allocator *mr)
@@ -130,7 +131,7 @@ Value intdump(const Value &x, const Value &nsamp, keel::Allocator *mr)
                 keel::MatRef<keel::c64>(x.viewComplex(scratch), inRows, inCols), un,
                 keel::MutMatRef<keel::c64>(cbuf.as_mut_ref(), outRows, inCols)));
         }
-        return Value::fromBuffer(outDims, cbuf.as_ref(),
+        return fromBuffer(outDims, cbuf.as_ref(),
                                  sng ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
     }
     keel::Array<keel::f64> rbuf(outRows * inCols, 0.0, scratch.allocator());
@@ -139,7 +140,7 @@ Value intdump(const Value &x, const Value &nsamp, keel::Allocator *mr)
             keel::MatRef<keel::f64>(x.viewDouble(scratch), inRows, inCols), un,
             keel::MutMatRef<keel::f64>(rbuf.as_mut_ref(), outRows, inCols)));
     }
-    return Value::fromBuffer(outDims, rbuf.as_ref(), sng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+    return fromBuffer(outDims, rbuf.as_ref(), sng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
 Value scrambler(const Value &x, const Value &poly, const Value &init, keel::Allocator *mr)
@@ -279,7 +280,7 @@ void symerr(const Value &x, const Value &y, const Value &flg, keel::MutArrayRef<
     if (!outs.empty()) outs[0] = keel::move(cntOut);
     if (outs.size() >= 2u) outs[1] = keel::move(ratOut);
     if (outs.size() >= 3u)
-        outs[2] = Value::fromBuffer(Dims{outR, outC},
+        outs[2] = fromBuffer(Dims{outR, outC},
                                     keel::ArrayRef<keel::f64>(locOut.doubleData(), outR * outC),
                                     ValueType::LOGICAL, mr);
 }

@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -130,7 +131,7 @@ Value ofdmmod(const Value &x, const Value &nfft, const Value &cplen,
         "ofdmmod", "numkit:ofdmmod:badConfig", "ofdmmod: invalid subcarrier/pilot configuration");
 
     const ValueType outTy = detail::isSinglePrecision(x) ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX;
-    return Value::fromBuffer(Dims(totalSamples, nTx), cbuf.as_ref(), outTy, mr);
+    return fromBuffer(Dims(totalSamples, nTx), cbuf.as_ref(), outTy, mr);
 }
 
 void ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Value &symOffset,
@@ -196,10 +197,10 @@ void ofdmdemod(const Value &y, const Value &nfft, const Value &cplen, const Valu
 
     const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX;
     const Dims dataDims = (nRx > 1u) ? Dims(nData, nSym, nRx) : Dims(nData, nSym);
-    if (!outs.empty()) outs[0] = Value::fromBuffer(dataDims, dataBuf.as_ref(), outTy, mr);
+    if (!outs.empty()) outs[0] = fromBuffer(dataDims, dataBuf.as_ref(), outTy, mr);
     if (outs.size() >= 2u) {
         const Dims pilotDims = (nRx > 1u) ? Dims(nPilots, nSym, nRx) : Dims(nPilots, nSym);
-        outs[1] = Value::fromBuffer(pilotDims, pilotBuf.as_ref(), outTy, mr);
+        outs[1] = fromBuffer(pilotDims, pilotBuf.as_ref(), outTy, mr);
     }
 }
 

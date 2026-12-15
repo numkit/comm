@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -256,7 +257,7 @@ void convenc(const Value &msg, const Value &trellis, const Value &puncPat, const
     if (!outs.empty()) {
         if (msg.isLogical()) {
             const Dims d = col ? Dims{outLen, 1u} : Dims{1u, outLen};
-            outs[0] = Value::fromBuffer(d, outBits.as_ref(), ValueType::LOGICAL, mr);
+            outs[0] = fromBuffer(d, outBits.as_ref(), ValueType::LOGICAL, mr);
         } else {
             outs[0] = numkit::fromVectorDouble(outBits.as_ref(), !col, mr);
         }
@@ -396,7 +397,7 @@ void vitdec(const Value &code, const Value &trellis, const Value &tblen, const V
 
     const bool col = (code.dims().cols() == 1u && code.dims().rows() > 1u);
     if (!outs.empty()) outs[0] = numkit::fromVectorDouble(outBits.as_ref(), !col, mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(finMetric.as_ref(), mr);
+    if (outs.size() >= 2u) outs[1] = fromRow(finMetric.as_ref(), mr);
     if (outs.size() >= 3u)
         outs[2] = u32MatToValue(keel::MatRef<keel::u32>(finStates.as_ref(), tb.numStates, tblenVal), mr);
     if (outs.size() >= 4u)

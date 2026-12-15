@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -56,7 +57,7 @@ Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 iniPh
     } else {
         keel::discard(stem::comm::coherent_demod_2d(inMat, fc, fs, iniPhase, dcOffset, outMat, scratch.allocator()));
     }
-    return Value::fromBuffer(d, outBuf.as_ref(), outTy, mr);
+    return fromBuffer(d, outBuf.as_ref(), outTy, mr);
 }
 
 keel::Array<keel::f64> parseMskInitPhases(const Value &phArg, keel::usize nCols, const char *fn,
@@ -246,11 +247,11 @@ void mskmod(const Value &x, const Value &nsamp, const Value &arg3, const Value &
     }
     const ValueType outTy = detail::isSinglePrecision(x) ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX;
     if (!outs.empty()) {
-        outs[0] = Value::fromBuffer(wasRow ? Dims(1u, nOut) : Dims(nOut, w), cbuf.as_ref(), outTy, mr);
+        outs[0] = fromBuffer(wasRow ? Dims(1u, nOut) : Dims(nOut, w), cbuf.as_ref(), outTy, mr);
     }
     if (outs.size() >= 2u) {
         outs[1] = (w == 1u) ? Value::scalar(phOut[0], mr)
-                            : Value::fromBuffer(Dims(1u, w), phOut.as_ref(), ValueType::DOUBLE, mr);
+                            : fromBuffer(Dims(1u, w), phOut.as_ref(), ValueType::DOUBLE, mr);
     }
 }
 
@@ -301,14 +302,14 @@ void mskdemod(const Value &y, const Value &nsamp, const Value &arg3, const Value
         "mskdemod", "numkit:mskdemod:Error", "mskdemod: demodulation failed");
 
     if (!outs.empty()) {
-        outs[0] = Value::fromBuffer(wasRow ? Dims(1u, nSym) : Dims(nSym, w), outBits.as_ref(), ValueType::DOUBLE, mr);
+        outs[0] = fromBuffer(wasRow ? Dims(1u, nSym) : Dims(nSym, w), outBits.as_ref(), ValueType::DOUBLE, mr);
     }
     if (outs.size() >= 2u) {
         outs[1] = (w == 1u) ? Value::scalar(phOut[0], mr)
-                            : Value::fromBuffer(Dims(1u, w), phOut.as_ref(), ValueType::DOUBLE, mr);
+                            : fromBuffer(Dims(1u, w), phOut.as_ref(), ValueType::DOUBLE, mr);
     }
     if (outs.size() >= 3u) {
-        outs[2] = Value::fromBuffer(wasRow ? Dims(1u, nsU) : Dims(nsU, w), stOut.as_ref(), ValueType::COMPLEX, mr);
+        outs[2] = fromBuffer(wasRow ? Dims(1u, nsU) : Dims(nsU, w), stOut.as_ref(), ValueType::COMPLEX, mr);
     }
 }
 

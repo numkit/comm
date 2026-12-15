@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -345,7 +346,7 @@ void symSyncStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargou
                                        p.detectorGain, isGardner, p.st, syms, wantErr ? &tErr : nullptr));
     const keel::usize ns = syms.size();
     if (x.isComplex()) {
-        outs[0] = Value::fromBuffer(Dims{ns, 1u}, syms.as_ref(), ValueType::COMPLEX, mr);
+        outs[0] = fromBuffer(Dims{ns, 1u}, syms.as_ref(), ValueType::COMPLEX, mr);
     } else {
         Value y = Value::matrix(ns, 1u, ValueType::DOUBLE, mr);
         if (ns > 0u) keel::vmath::real(syms.as_ref(), keel::MutArrayRef<keel::f64>(y.doubleDataMut(), ns));

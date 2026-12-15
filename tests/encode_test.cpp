@@ -6,6 +6,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
+#include <numkit/value/subscripts.hpp>
 
 using namespace numkit;
 
@@ -72,7 +73,7 @@ TEST_F(EncodeTest, PublicApi)
     EXPECT_DOUBLE_EQ(added.toScalar(), 0.0);
     ASSERT_EQ(code.numel(), 7u);
     // codeword [1 0 0 1 0 1 1]
-    EXPECT_DOUBLE_EQ(code.elemAsDouble(0), 1.0);
-    EXPECT_DOUBLE_EQ(code.elemAsDouble(2), 0.0);
-    EXPECT_DOUBLE_EQ(code.elemAsDouble(6), 1.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(code, 0), 1.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(code, 2), 0.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(code, 6), 1.0);
 }

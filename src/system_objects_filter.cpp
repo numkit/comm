@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -90,7 +91,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
         }
     }
     if (x.isComplex()) {
-        outs[0] = Value::fromBuffer(Dims{outRows, nc}, outCx.as_ref(), ValueType::COMPLEX, mr);
+        outs[0] = fromBuffer(Dims{outRows, nc}, outCx.as_ref(), ValueType::COMPLEX, mr);
         return;
     }
     Value y = Value::matrix(outRows, nc, ValueType::DOUBLE, mr);

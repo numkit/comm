@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm::detail {
 
@@ -202,7 +203,7 @@ Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation
                 y.viewComplex(scratch), constellation, opts.noiseVar, mode, llrOut.as_mut_ref()),
                 fn, keel::format("numkit:{}:LLR", fn).c_str(), "failed LLR demodulation");
         }
-        return Value::fromBuffer(outDims, llrOut.as_ref(), targetType, mr);
+        return fromBuffer(outDims, llrOut.as_ref(), targetType, mr);
     }
 
     keel::Array<keel::i32> idx(n, 0, scratch.allocator());
@@ -225,9 +226,9 @@ Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation
         const keel::MutMatRef<keel::f64> outMat(bitsDbl.as_mut_ref(), nSyms * bps, nCols);
         keel::discard(stem::comm::unpack_symbols_to_bits_2d(inMat, bps, outMat));
         const Dims outDims = rowVec ? Dims(1u, nSyms * bps) : Dims(nSyms * bps, nCols);
-        return Value::fromBuffer(outDims, bitsDbl.as_ref(), targetType, mr);
+        return fromBuffer(outDims, bitsDbl.as_ref(), targetType, mr);
     }
-    return Value::fromBuffer(y.dims(), idx.as_ref(), targetType, mr);
+    return fromBuffer(y.dims(), idx.as_ref(), targetType, mr);
 }
 
 } // namespace numkit::comm::detail

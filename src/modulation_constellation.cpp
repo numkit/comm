@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -146,11 +147,11 @@ Value scaleConstellationUnitPower(const Value &c, const char *fn, keel::Allocato
     if (c.isComplex()) {
         keel::Array<keel::c64> out(m, keel::c64(0.0, 0.0), scratch.allocator());
         keel::discard(stem::comm::scale_unit_power_complex(c.viewComplex(scratch), out.as_mut_ref()));
-        return Value::fromBuffer(c.dims(), out.as_ref(), ValueType::COMPLEX, mr);
+        return fromBuffer(c.dims(), out.as_ref(), ValueType::COMPLEX, mr);
     }
     keel::Array<keel::f64> out(m, 0.0, scratch.allocator());
     keel::discard(stem::comm::scale_unit_power_real(c.viewDouble(scratch), out.as_mut_ref()));
-    return Value::fromBuffer(c.dims(), out.as_ref(), ValueType::DOUBLE, mr);
+    return fromBuffer(c.dims(), out.as_ref(), ValueType::DOUBLE, mr);
 }
 
 } // namespace
@@ -183,12 +184,12 @@ Value genqammod(const Value &x, const Value &constellation, keel::ArrayRef<Value
     if (c.isComplex()) {
         keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
         if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), c.viewComplex(scratch), cbuf.as_mut_ref()));
-        return Value::fromBuffer(xEff.dims(), cbuf.as_ref(),
+        return fromBuffer(xEff.dims(), cbuf.as_ref(),
                                  cSng ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
     }
     keel::Array<keel::f64> rbuf(n, 0.0, scratch.allocator());
     if (n > 0u) keel::discard(stem::comm::genqam_mod_real(syms.as_ref(), c.viewDouble(scratch), rbuf.as_mut_ref()));
-    return Value::fromBuffer(xEff.dims(), rbuf.as_ref(),
+    return fromBuffer(xEff.dims(), rbuf.as_ref(),
                              cSng ? ValueType::SINGLE : ValueType::DOUBLE, mr);
 }
 
@@ -227,7 +228,7 @@ Value apskmod(const Value &x, const Value &m, const Value &radii, keel::ArrayRef
     keel::Array<keel::c64> cbuf(nx, keel::c64(0.0, 0.0), scratch.allocator());
     if (nx > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), cset.as_ref(), cbuf.as_mut_ref()));
     const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
-    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
+    return fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value apskdemod(const Value &y, const Value &m, const Value &radii, keel::ArrayRef<Value> opts,
@@ -321,7 +322,7 @@ Value fskdemod(const Value &y, const Value &m, const Value &freqSep, const Value
             keel::MatRef<keel::c64>(y.viewComplex(scratch), h, w), mVal, sepVal, nVal, fsVal, ord,
             keel::MutMatRef<keel::i32>(syms.as_mut_ref(), nSym, w), scratch.allocator()),
         "fskdemod", "numkit:fskdemod:Nyquist", "fskdemod: invalid frequency separation (exceeds Nyquist)");
-    return Value::fromBuffer(rowVec ? Dims(1u, nSym) : Dims(nSym, w), syms.as_ref(), ValueType::DOUBLE, mr);
+    return fromBuffer(rowVec ? Dims(1u, nSym) : Dims(nSym, w), syms.as_ref(), ValueType::DOUBLE, mr);
 }
 
 } // namespace numkit::comm

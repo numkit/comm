@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -177,8 +178,8 @@ void bsc(const Value &data, const Value &p, const Value &state, sys::RngContext 
         stem::comm::apply_bsc_ex(data.viewDouble(scratch), uniforms.as_ref(), pVal,
                                  outData.as_mut_ref(), outErr.as_mut_ref()),
         "bsc", "numkit:bsc:nonBinary", "bsc: data elements must be 0 or 1");
-    if (!outs.empty()) outs[0] = Value::fromBuffer(data.dims(), outData.as_ref(), outTy, mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromBuffer(data.dims(), outErr.as_ref(), ValueType::DOUBLE, mr);
+    if (!outs.empty()) outs[0] = fromBuffer(data.dims(), outData.as_ref(), outTy, mr);
+    if (outs.size() >= 2u) outs[1] = fromBuffer(data.dims(), outErr.as_ref(), ValueType::DOUBLE, mr);
 }
 
 Value rayleighchan(const Value &x, sys::RngContext *rng, keel::Allocator *mr)

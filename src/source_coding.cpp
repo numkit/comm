@@ -2,6 +2,8 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/datatypes.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -23,7 +25,7 @@ FlatDict readHuffmanDict(const Value &dict, keel::Allocator *alloc)
         keel::Array<keel::u32>(k + 1u, 0u, alloc),
         keel::Array<keel::u8>(alloc),
     };
-    dict.forEachCell([&](keel::usize idx, const Value &elem) {
+    forEachCell(dict, [&](keel::usize idx, const Value &elem) {
         if (idx < k) {
             fd.syms[idx] = elem.toScalar();
             return;
@@ -104,7 +106,7 @@ void huffmandict(const Value &symbols, const Value &probs, const Value &arg3, co
         throw Error("huffmandict: invalid probabilities", 0, 0, "huffmandict", "", "numkit:huffmandict:InvalidProb");
     const auto &hd = *hdRes;
 
-    Value dict = Value::cellFromGrid(k, 2u, mr, [&](keel::usize r, keel::usize c) -> Value {
+    Value dict = cellFromGrid(k, 2u, mr, [&](keel::usize r, keel::usize c) -> Value {
         if (c == 0u) return Value::scalar(sv[r], mr);
         const keel::usize beg = keel::as<keel::usize>(hd.offsets[r]);
         const keel::usize len = keel::as<keel::usize>(hd.offsets[r + 1u]) - beg;
@@ -259,8 +261,8 @@ void lloyds(const Value &training, const Value &initCodebook, const Value &tol, 
     if (!llRes.is_ok())
         throw Error("lloyds: invalid initial codebook or parameters", 0, 0, "lloyds", "", "numkit:lloyds:InvalidINI_CODEBOOK");
     const auto &res = *llRes;
-    if (!outs.empty()) outs[0] = Value::fromRow(res.partition.as_ref(), mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(res.codebook.as_ref(), mr);
+    if (!outs.empty()) outs[0] = fromRow(res.partition.as_ref(), mr);
+    if (outs.size() >= 2u) outs[1] = fromRow(res.codebook.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = Value::scalar(res.distortion, mr);
     if (outs.size() >= 4u) outs[3] = Value::scalar(res.rel_distortion, mr);
 }
@@ -335,9 +337,9 @@ void dpcmopt(const Value &training, const Value &ord, const Value &ini,
     }
     if (!optRes.is_ok()) throw Error("lloyds: training set must span a positive range", 0, 0, "lloyds", "", "numkit:lloyds:InvalidTRAINING_SET");
     const auto &res = *optRes;
-    if (!outs.empty()) outs[0] = Value::fromRow(res.predictor.as_ref(), mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(res.codebook.as_ref(), mr);
-    if (outs.size() >= 3u) outs[2] = Value::fromRow(res.partition.as_ref(), mr);
+    if (!outs.empty()) outs[0] = fromRow(res.predictor.as_ref(), mr);
+    if (outs.size() >= 2u) outs[1] = fromRow(res.codebook.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = fromRow(res.partition.as_ref(), mr);
 }
 
 } // namespace numkit::comm

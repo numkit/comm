@@ -3,6 +3,7 @@
 #include "comm_internal.hpp"
 #include <keel/bits.h>
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -170,7 +171,7 @@ Value pskmod(const Value &x, const Value &m, const Value &iniPhase, const Value 
     keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
     if (n > 0u) keel::discard(stem::comm::psk_mod(syms.as_ref(), mVal, ini, ord, cbuf.as_mut_ref()));
     const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
-    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
+    return fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value pskdemod(const Value &y, const Value &m, const Value &iniPhase, const Value &symbolOrder,
@@ -195,7 +196,7 @@ Value pskdemod(const Value &y, const Value &m, const Value &iniPhase, const Valu
         if (n > 0u) keel::discard(stem::comm::psk_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref()));
         ValueType ty = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
         if (nvOpts.hasOutType && !nvOpts.outTypeFullPrec) ty = nvOpts.outType;
-        return Value::fromBuffer(y.dims(), syms.as_ref(), ty, mr);
+        return fromBuffer(y.dims(), syms.as_ref(), ty, mr);
     }
     return detail::demodConstellation(y, cset.as_ref(), nvOpts, "pskdemod", mr);
 }
@@ -225,7 +226,7 @@ Value dpskmod(const Value &x, const Value &m, const Value &phaseRotation, const 
             "dpskmod", "numkit:dpskmod:Error", "dpskmod: modulation failed");
     }
     const ValueType outTy = detail::isSinglePrecision(x) ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX;
-    return Value::fromBuffer(d, cbuf.as_ref(), outTy, mr);
+    return fromBuffer(d, cbuf.as_ref(), outTy, mr);
 }
 
 Value dpskdemod(const Value &y, const Value &m, const Value &phaseRotation, const Value &symbolOrder,
@@ -251,7 +252,7 @@ Value dpskdemod(const Value &y, const Value &m, const Value &phaseRotation, cons
             keel::MutMatRef<keel::i32>(syms.as_mut_ref(), h, w)));
     }
     const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
-    return Value::fromBuffer(d, syms.as_ref(), outTy, mr);
+    return fromBuffer(d, syms.as_ref(), outTy, mr);
 }
 
 Value pammod(const Value &x, const Value &m, const Value &iniPhase, const Value &symbolOrder,
@@ -286,7 +287,7 @@ Value pamdemod(const Value &y, const Value &m, const Value &iniPhase, const Valu
         keel::discard(stem::comm::pam_demod(y.viewComplex(scratch), mVal, ini, ord, syms.as_mut_ref()));
     }
     const ValueType outTy = detail::isSinglePrecision(y) ? ValueType::SINGLE : ValueType::DOUBLE;
-    return Value::fromBuffer(y.dims(), syms.as_ref(), outTy, mr);
+    return fromBuffer(y.dims(), syms.as_ref(), outTy, mr);
 }
 
 Value qammod(const Value &x, const Value &m, const Value &symbolOrder,
@@ -312,7 +313,7 @@ Value qammod(const Value &x, const Value &m, const Value &symbolOrder,
     keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
     if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), cset.as_ref(), cbuf.as_mut_ref()));
     const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
-    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
+    return fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value qamdemod(const Value &y, const Value &m, const Value &symbolOrder,
@@ -362,7 +363,7 @@ Value modnorm(const Value &constellation, const Value &normType, const Value &ta
         val = *r;
     }
     const ValueType outTy = detail::isSinglePrecision(constellation) ? ValueType::SINGLE : ValueType::DOUBLE;
-    return Value::fromBuffer(Dims(1u, 1u), keel::ArrayRef<keel::f64>(&val, 1u), outTy, mr);
+    return fromBuffer(Dims(1u, 1u), keel::ArrayRef<keel::f64>(&val, 1u), outTy, mr);
 }
 
 Value mil188qammod(const Value &x, const Value &m, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -386,7 +387,7 @@ Value mil188qammod(const Value &x, const Value &m, keel::ArrayRef<Value> opts, k
     keel::Array<keel::c64> cbuf(n, keel::c64(0.0, 0.0), scratch.allocator());
     if (n > 0u) keel::discard(stem::comm::genqam_mod(syms.as_ref(), cset.as_ref(), cbuf.as_mut_ref()));
     const ValueType outTy = nvOpts.hasOutType ? nvOpts.outType : ValueType::COMPLEX;
-    return Value::fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
+    return fromBuffer(xEff.dims(), cbuf.as_ref(), outTy, mr);
 }
 
 Value mil188qamdemod(const Value &y, const Value &m, keel::ArrayRef<Value> opts, keel::Allocator *mr)

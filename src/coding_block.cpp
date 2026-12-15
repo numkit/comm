@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -76,7 +77,7 @@ Value gen2par(const Value &mat, keel::Allocator *mr)
                             keel::MutMatRef<keel::u8>(outBits.as_mut_ref(), c - r, c)),
         "gen2par", "numkit:gen2par:notsystematic",
         "gen2par: neither the first nor the last r columns form an identity matrix (input not systematic)");
-    return Value::fromBuffer(Dims{c - r, c}, outBits.as_ref(), ValueType::DOUBLE, mr);
+    return fromBuffer(Dims{c - r, c}, outBits.as_ref(), ValueType::DOUBLE, mr);
 }
 
 Value syndtable(const Value &h, keel::Allocator *mr)
@@ -95,7 +96,7 @@ Value syndtable(const Value &h, keel::Allocator *mr)
     keel::Array<keel::u8> tbl(m * n, 0u, scratch.allocator());
     keel::discard(stem::comm::syndtable(keel::MatRef<keel::u8>(hBits.as_ref(), nk, n),
                                 keel::MutMatRef<keel::u8>(tbl.as_mut_ref(), m, n), scratch.allocator()));
-    return Value::fromBuffer(Dims{m, n}, tbl.as_ref(), ValueType::DOUBLE, mr);
+    return fromBuffer(Dims{m, n}, tbl.as_ref(), ValueType::DOUBLE, mr);
 }
 
 void hammgen(const Value &m, const Value &poly, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -120,8 +121,8 @@ void hammgen(const Value &m, const Value &poly, keel::MutArrayRef<Value> outs, k
     auto bmRes = stem::comm::hammgen(keel::as<keel::i32>(mVal), pmask, scratch.allocator());
     if (!bmRes.is_ok()) throw Error("hammgen: P must be a valid primitive polynomial", 0, 0, "hammgen", "", "numkit:hammgen:P");
     const auto &bm = *bmRes;
-    if (!outs.empty()) outs[0] = Value::fromBuffer(Dims{keel::as<keel::usize>(mVal), bm.n}, bm.h.as_ref(), ValueType::DOUBLE, mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromBuffer(Dims{bm.k, bm.n}, bm.g.as_ref(), ValueType::DOUBLE, mr);
+    if (!outs.empty()) outs[0] = fromBuffer(Dims{keel::as<keel::usize>(mVal), bm.n}, bm.h.as_ref(), ValueType::DOUBLE, mr);
+    if (outs.size() >= 2u) outs[1] = fromBuffer(Dims{bm.k, bm.n}, bm.g.as_ref(), ValueType::DOUBLE, mr);
     if (outs.size() >= 3u) outs[2] = Value::scalar(keel::as<keel::f64>(bm.n), mr);
     if (outs.size() >= 4u) outs[3] = Value::scalar(keel::as<keel::f64>(bm.k), mr);
 }
@@ -150,7 +151,7 @@ Value cyclpoly(const Value &n, const Value &k, const Value &opt, keel::Allocator
             keel::as<keel::i32>(nVal), keel::as<keel::i32>(kVal), mode, scratch.allocator());
     }
     if (!cpRes.is_ok() || cpRes->num_polys == 0u) return Value::matrix(0, 0, ValueType::DOUBLE, mr);
-    return Value::fromBuffer(Dims{cpRes->num_polys, cpRes->poly_len}, cpRes->polys.as_ref(), ValueType::DOUBLE, mr);
+    return fromBuffer(Dims{cpRes->num_polys, cpRes->poly_len}, cpRes->polys.as_ref(), ValueType::DOUBLE, mr);
 }
 
 void cyclgen(const Value &n, const Value &poly, const Value &opt, keel::MutArrayRef<Value> outs,
@@ -170,8 +171,8 @@ void cyclgen(const Value &n, const Value &poly, const Value &opt, keel::MutArray
     auto bmRes = stem::comm::cyclgen(keel::as<keel::i32>(nVal), p.as_ref(), systematic, scratch.allocator());
     if (!bmRes.is_ok()) throw Error("cyclgen: generator polynomial must divide x^N - 1", 0, 0, "cyclgen", "", "numkit:cyclgen:P2");
     const auto &bm = *bmRes;
-    if (!outs.empty()) outs[0] = Value::fromBuffer(Dims{bm.n - bm.k, bm.n}, bm.h.as_ref(), ValueType::DOUBLE, mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromBuffer(Dims{bm.k, bm.n}, bm.g.as_ref(), ValueType::DOUBLE, mr);
+    if (!outs.empty()) outs[0] = fromBuffer(Dims{bm.n - bm.k, bm.n}, bm.h.as_ref(), ValueType::DOUBLE, mr);
+    if (outs.size() >= 2u) outs[1] = fromBuffer(Dims{bm.k, bm.n}, bm.g.as_ref(), ValueType::DOUBLE, mr);
     if (outs.size() >= 3u) outs[2] = Value::scalar(keel::as<keel::f64>(bm.k), mr);
 }
 
@@ -244,7 +245,7 @@ void encode(const Value &msg, const Value &n, const Value &k, const Value &metho
         keel::discard(stem::comm::unpack_block_words_binary_vec(keel::MatRef<keel::u8>(codeWords.as_ref(), numWords, nU),
                                                         {codeOut.doubleDataMut(), lenOut}));
     } else {
-        codeOut = Value::fromBuffer(Dims{numWords, nU}, codeWords.as_ref(), ValueType::DOUBLE, mr);
+        codeOut = fromBuffer(Dims{numWords, nU}, codeWords.as_ref(), ValueType::DOUBLE, mr);
     }
     if (!outs.empty()) outs[0] = keel::move(codeOut);
     if (outs.size() >= 2u) outs[1] = Value::scalar(keel::as<keel::f64>(added), mr);
@@ -331,7 +332,7 @@ void decode(const Value &code, const Value &n, const Value &k, const Value &meth
                 keel::MatRef<keel::u8>(words, numWords, width), {v.doubleDataMut(), lenOut}));
             return v;
         }
-        return Value::fromBuffer(Dims{numWords, width}, words, ValueType::DOUBLE, mr);
+        return fromBuffer(Dims{numWords, width}, words, ValueType::DOUBLE, mr);
     };
 
     if (!outs.empty()) outs[0] = formatWords(msgWords.as_ref(), kU);

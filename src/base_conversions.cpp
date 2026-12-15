@@ -2,6 +2,7 @@
 
 #include "comm_internal.hpp"
 #include <numkit/comm.hpp>
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::comm {
 
@@ -76,7 +77,7 @@ Value bit2int(const Value &x, const Value &n, const Value &msbFirst, const Value
             nVal, msb, isSigned,
             keel::MutMatRef<keel::f64>({outBuf.data(), outRows * cols}, outRows, cols)),
         "bit2int", "numkit:bit2int:BadBits", "bit2int: input elements must be 0 or 1");
-    return Value::fromBuffer(Dims{outRows, cols}, outBuf.as_ref(), outTy, mr);
+    return fromBuffer(Dims{outRows, cols}, outBuf.as_ref(), outTy, mr);
 }
 
 Value int2bit(const Value &x, const Value &n, const Value &msbFirst, keel::Allocator *mr)
@@ -105,7 +106,7 @@ Value int2bit(const Value &x, const Value &n, const Value &msbFirst, keel::Alloc
             nVal, msb,
             keel::MutMatRef<keel::f64>({outBuf.data(), outRows * cols}, outRows, cols)),
         "int2bit", "numkit:int2bit:BadInt", "int2bit: input elements must be finite integers");
-    return Value::fromBuffer(Dims{outRows, cols}, outBuf.as_ref(), outTy, mr);
+    return fromBuffer(Dims{outRows, cols}, outBuf.as_ref(), outTy, mr);
 }
 
 Value bi2de(const Value &b, const Value &arg2, const Value &arg3, keel::Allocator *mr)
@@ -182,7 +183,7 @@ Value de2bi(const Value &d, const Value &arg2, const Value &arg3, const Value &a
         stem::comm::de2bi_2d(dv, width, base, msb,
                              keel::MutMatRef<keel::f64>({outBuf.data(), r * width}, r, width)),
         "de2bi", "numkit:de2bi:Invalid", "de2bi: conversion failed");
-    return Value::fromBuffer(Dims{r, width}, outBuf.as_ref(), outTy, mr);
+    return fromBuffer(Dims{r, width}, outBuf.as_ref(), outTy, mr);
 }
 
 void vec2mat(const Value &vec, const Value &matCol, const Value &padding,

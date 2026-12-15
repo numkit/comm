@@ -6,6 +6,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/bundle/standard_engine.hpp>
 #include <gtest/gtest.h>
+#include <numkit/value/subscripts.hpp>
 
 using namespace numkit;
 
@@ -70,9 +71,9 @@ TEST_F(DecodeTest, PublicApi)
                                       Value::fromString("hamming/binary"), Value::Empty, Value(),
                                       engine.allocator());
     ASSERT_EQ(msg.numel(), 4u);
-    EXPECT_DOUBLE_EQ(msg.elemAsDouble(0), 1.0);
-    EXPECT_DOUBLE_EQ(msg.elemAsDouble(1), 0.0);
-    EXPECT_DOUBLE_EQ(msg.elemAsDouble(2), 1.0);
-    EXPECT_DOUBLE_EQ(msg.elemAsDouble(3), 1.0);
-    EXPECT_DOUBLE_EQ(err.elemAsDouble(0), 1.0);  // one error corrected
+    EXPECT_DOUBLE_EQ(elemAsDouble(msg, 0), 1.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(msg, 1), 0.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(msg, 2), 1.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(msg, 3), 1.0);
+    EXPECT_DOUBLE_EQ(elemAsDouble(err, 0), 1.0);  // one error corrected
 }
