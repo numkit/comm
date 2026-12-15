@@ -4,6 +4,7 @@
 #include <numkit/comm.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 namespace numkit::comm {
 
@@ -25,7 +26,7 @@ FlatDict readHuffmanDict(const Value &dict, keel::Allocator *alloc)
         keel::Array<keel::u32>(k + 1u, 0u, alloc),
         keel::Array<keel::u8>(alloc),
     };
-    forEachCell(dict, [&](keel::usize idx, const Value &elem) {
+    cells::forEach(dict, [&](keel::usize idx, const Value &elem) {
         if (idx < k) {
             fd.syms[idx] = elem.toScalar();
             return;
@@ -106,7 +107,7 @@ void huffmandict(const Value &symbols, const Value &probs, const Value &arg3, co
         throw Error("huffmandict: invalid probabilities", 0, 0, "huffmandict", "", "numkit:huffmandict:InvalidProb");
     const auto &hd = *hdRes;
 
-    Value dict = cellFromGrid(k, 2u, mr, [&](keel::usize r, keel::usize c) -> Value {
+    Value dict = cells::fromGrid(k, 2u, mr, [&](keel::usize r, keel::usize c) -> Value {
         if (c == 0u) return Value::scalar(sv[r], mr);
         const keel::usize beg = keel::as<keel::usize>(hd.offsets[r]);
         const keel::usize len = keel::as<keel::usize>(hd.offsets[r + 1u]) - beg;
