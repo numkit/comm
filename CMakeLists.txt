@@ -94,7 +94,7 @@ if(NOT TARGET stem::comm)
     FetchContent_Declare(
         stem_comm
         GIT_REPOSITORY https://github.com/stemcpp/comm.git
-        GIT_TAG        0af94f490270d001ed27d09d9fc94051ed386c58
+        GIT_TAG        42fca071f18fa853a57b85720e1154dc70f28c5e
     )
     FetchContent_MakeAvailable(stem_comm)
 endif()
