@@ -103,7 +103,7 @@ void crcStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
     if (nargout >= 2u && outs.size() >= 2u) outs[1] = Value::logicalScalar(errFlag, mr);
 }
 
-BuiltinClass makeCrcClass(const char *clsName, bool isDet)
+BuiltinClass makeCrcClass(keel::StringRef clsName, bool isDet)
 {
     BuiltinClass cls;
     cls.name = keel::String::from(clsName);
@@ -176,7 +176,7 @@ void ofdmStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
         : ofdmmod(args[0], fftV, cpV, Value(), Value(), Value(), Value(), Value(), mr);
 }
 
-BuiltinClass makeOfdmClass(const char *clsName, bool isDemod)
+BuiltinClass makeOfdmClass(keel::StringRef clsName, bool isDemod)
 {
     BuiltinClass cls;
     cls.name = keel::String::from(clsName);

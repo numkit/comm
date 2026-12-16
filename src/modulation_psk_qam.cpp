@@ -21,7 +21,7 @@ bool isModDemodNvKey(keel::StringRef s) noexcept
 }
 
 void parseNvWithLeadPair(const Value &leadKey, const Value &leadVal, keel::ArrayRef<Value> rest,
-                         const char *fn, bool allowUap, bool allowOutDt,
+                         keel::StringRef fn, bool allowUap, bool allowOutDt,
                          detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts)
 {
     const Value pair[2] = {leadKey, leadVal};
@@ -35,7 +35,7 @@ void parseNvWithLeadPair(const Value &leadKey, const Value &leadVal, keel::Array
 }
 
 void parseOrderAndNv(const Value &orderArg, keel::ArrayRef<Value> opts,
-                     stem::comm::SymbolOrder defaultOrd, const char *fn,
+                     stem::comm::SymbolOrder defaultOrd, keel::StringRef fn,
                      bool allowUap, bool allowOutDt,
                      stem::comm::SymbolOrder &ordOut,
                      detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts)
@@ -63,7 +63,7 @@ void parseOrderAndNv(const Value &orderArg, keel::ArrayRef<Value> opts,
 }
 
 void parsePskOrDpskTail(const Value &phaseArg, const Value &orderArg, keel::ArrayRef<Value> opts,
-                        stem::comm::SymbolOrder defaultOrd, const char *fn,
+                        stem::comm::SymbolOrder defaultOrd, keel::StringRef fn,
                         bool allowOutDt, keel::f64 &phaseOut, stem::comm::SymbolOrder &ordOut,
                         detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts)
 {
@@ -96,7 +96,7 @@ void parsePskOrDpskTail(const Value &phaseArg, const Value &orderArg, keel::Arra
     parseOrderAndNv(orderArg, opts, defaultOrd, fn, false, allowOutDt, ordOut, modOpts, demodOpts);
 }
 
-keel::i32 parseOrderPow2(const Value &m, keel::i32 minM, bool requirePow2, const char *fn)
+keel::i32 parseOrderPow2(const Value &m, keel::i32 minM, bool requirePow2, keel::StringRef fn)
 {
     const keel::i32 mVal = argcheck::expectedInteger(
         argcheck::expectedReal(m, 2, "M", fn), 2, "M", fn);
@@ -106,7 +106,7 @@ keel::i32 parseOrderPow2(const Value &m, keel::i32 minM, bool requirePow2, const
     return mVal;
 }
 
-keel::Array<keel::i32> checkSymbolsOrThrow(const Value &x, keel::i32 mVal, const char *fn,
+keel::Array<keel::i32> checkSymbolsOrThrow(const Value &x, keel::i32 mVal, keel::StringRef fn,
                                            keel::ArenaTemp &scratch)
 {
     if ((!x.isNumeric() && !x.isLogical()) || x.isComplex())
@@ -116,13 +116,13 @@ keel::Array<keel::i32> checkSymbolsOrThrow(const Value &x, keel::i32 mVal, const
     keel::Array<keel::i32> syms(n, 0, scratch.allocator());
     detail::throwIfErr(
         stem::comm::check_and_convert_symbols(coerce::viewDouble(x, scratch), mVal, syms.as_mut_ref()),
-        fn, keel::format("numkit:{}:OutOfRange", fn).c_str(),
-        keel::format("{}: input symbols must be integers in [0, M-1]", fn).c_str());
+        fn, keel::format("numkit:{}:OutOfRange", fn).as_ref(),
+        keel::format("{}: input symbols must be integers in [0, M-1]", fn).as_ref());
     return syms;
 }
 
 void parseQamArgs(const Value &symbolOrder, keel::ArrayRef<Value> opts, keel::i32 mVal,
-                  const char *fn, stem::comm::SymbolOrder &ordOut,
+                  keel::StringRef fn, stem::comm::SymbolOrder &ordOut,
                   keel::Array<keel::i32> &customMapOut, detail::ModNvOpts *modOpts,
                   detail::DemodNvOpts *demodOpts, keel::ArenaTemp &scratch)
 {

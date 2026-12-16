@@ -52,14 +52,14 @@ namespace numkit::comm::detail {
 }
 
 template <typename Payload, typename Fn>
-void forEachNv(keel::ArrayRef<Value> args, const char *fnName, Payload &p, Fn &&fn)
+void forEachNv(keel::ArrayRef<Value> args, keel::StringRef fnName, Payload &p, Fn &&fn)
 {
     if (args.size() < 2u) return;
     argcheck::ArgParser parser(args, fnName, 1u);
     parser.forEachRawNvPair([&](keel::StringRef key, const Value &val) { fn(p, key, val); });
 }
 
-inline void addClone(BuiltinClass &cls, const char *clsName)
+inline void addClone(BuiltinClass &cls, keel::StringRef clsName)
 {
     keel::String cname = keel::String::from(clsName);
     cls.methods.put(keel::String::from("clone"),
@@ -82,7 +82,7 @@ inline void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize,
     return keel::as<keel::i32>(keel::round_i64(v));
 }
 
-[[nodiscard]] inline keel::usize nonNegInt(const Value &v, keel::i32 pos, const char *name, const char *fn)
+[[nodiscard]] inline keel::usize nonNegInt(const Value &v, keel::i32 pos, keel::StringRef name, keel::StringRef fn)
 {
     const keel::i32 iv = argcheck::expectedInteger(
         argcheck::expectedReal(v, pos, name, fn), pos, name, fn);
@@ -92,7 +92,7 @@ inline void noopResetFn(Value &, keel::ArrayRef<Value>, keel::usize,
     return keel::as<keel::usize>(iv);
 }
 
-inline void throwIfErr(keel::Error err, const char *fn, const char *id, const char *msg)
+inline void throwIfErr(keel::Error err, keel::StringRef fn, keel::StringRef id, keel::StringRef msg)
 {
     if (!err.is_ok()) throw Error(msg, 0, 0, fn, "", id);
 }
@@ -117,8 +117,8 @@ template <typename Fn>
             keel::Allocator *alloc) { fn(in, out, alloc); });
 }
 
-inline void checkCarrierFreqs(keel::f64 fc, keel::f64 fs, const char *fn,
-                              const char *idFs, const char *idFc, const char *idNyq,
+inline void checkCarrierFreqs(keel::f64 fc, keel::f64 fs, keel::StringRef fn,
+                              keel::StringRef idFs, keel::StringRef idFc, keel::StringRef idNyq,
                               bool strictNyq = false)
 {
     if (!(fs > 0.0)) throw Error(keel::format("{}: Fs must be positive", fn), 0, 0, fn, "", idFs);
@@ -167,17 +167,17 @@ struct DemodNvOpts {
     bool outTypeFullPrec = false;
 };
 
-[[nodiscard]] stem::comm::SymbolOrder parseSymbolOrderStrict(keel::StringRef s, const char *fn);
+[[nodiscard]] stem::comm::SymbolOrder parseSymbolOrderStrict(keel::StringRef s, keel::StringRef fn);
 [[nodiscard]] inline bool isSinglePrecision(const Value &v) noexcept
 {
     return v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE;
 }
 [[nodiscard]] Value castOutputDataType(const Value &v, ValueType target, keel::Allocator *mr);
-[[nodiscard]] keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn);
-void parseModNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, bool allowOutDt, ModNvOpts &out);
-void parseDemodNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, DemodNvOpts &out);
-[[nodiscard]] Value packBits2D(const Value &bits, keel::usize bps, const char *fn, keel::Allocator *mr);
+[[nodiscard]] keel::usize bitsPerSymbolPow2(keel::usize mTotal, keel::StringRef fn);
+void parseModNv(keel::ArrayRef<Value> nv, keel::StringRef fn, bool allowUap, bool allowOutDt, ModNvOpts &out);
+void parseDemodNv(keel::ArrayRef<Value> nv, keel::StringRef fn, bool allowUap, DemodNvOpts &out);
+[[nodiscard]] Value packBits2D(const Value &bits, keel::usize bps, keel::StringRef fn, keel::Allocator *mr);
 [[nodiscard]] Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation,
-                                       const DemodNvOpts &opts, const char *fn, keel::Allocator *mr);
+                                       const DemodNvOpts &opts, keel::StringRef fn, keel::Allocator *mr);
 
 } // namespace numkit::comm::detail

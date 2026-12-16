@@ -9,7 +9,7 @@ namespace numkit::comm {
 
 namespace {
 
-void checkRealModInput(const Value &x, const char *fn)
+void checkRealModInput(const Value &x, keel::StringRef fn)
 {
     if ((!x.isNumeric() && !x.isLogical()) || x.isComplex())
         throw Error(keel::format("{}: input signal must be real", fn),
@@ -25,7 +25,7 @@ Value runRealColsPreserveSingle(const Value &x, keel::Allocator *mr,
 
 Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 iniPhase,
                      keel::f64 dcOffset, const Value &num, const Value &den,
-                     const char *fn, keel::Allocator *mr)
+                     keel::StringRef fn, keel::Allocator *mr)
 {
     checkRealModInput(y, fn);
     const bool hasNum = !num.isUnset() && !num.isEmpty();
@@ -54,14 +54,14 @@ Value coherentDetect(const Value &y, keel::f64 fc, keel::f64 fs, keel::f64 iniPh
             stem::comm::coherent_demod_2d_lpf(inMat, fc, fs, iniPhase, dcOffset,
                                               coerce::viewDouble(num, scratch), coerce::viewDouble(den, scratch),
                                               outMat, scratch.allocator()),
-            fn, keel::format("numkit:{}:BadFilter", fn).c_str(), "invalid LPF filter coefficients");
+            fn, keel::format("numkit:{}:BadFilter", fn).as_ref(), "invalid LPF filter coefficients");
     } else {
         keel::discard(stem::comm::coherent_demod_2d(inMat, fc, fs, iniPhase, dcOffset, outMat, scratch.allocator()));
     }
     return fromBuffer(d, outBuf.as_ref(), outTy, mr);
 }
 
-keel::Array<keel::f64> parseMskInitPhases(const Value &phArg, keel::usize nCols, const char *fn,
+keel::Array<keel::f64> parseMskInitPhases(const Value &phArg, keel::usize nCols, keel::StringRef fn,
                                           keel::ArenaTemp &scratch)
 {
     if (phArg.isUnset() || phArg.isEmpty())

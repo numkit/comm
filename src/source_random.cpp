@@ -8,7 +8,7 @@ namespace numkit::comm {
 
 namespace {
 
-bool parseStateOpt(const Value &stateVal, const char *fn, keel::u32 &stateOut)
+bool parseStateOpt(const Value &stateVal, keel::StringRef fn, keel::u32 &stateOut)
 {
     if (stateVal.isEmpty()) return false;
     const keel::f64 s = stateVal.toScalar();

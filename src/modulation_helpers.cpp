@@ -9,7 +9,7 @@ namespace numkit::comm::detail {
 
 namespace {
 
-ValueType parseModOutDt(const Value &val, const char *fn)
+ValueType parseModOutDt(const Value &val, keel::StringRef fn)
 {
     if (!val.isText())
         throw Error(keel::format("{}: OutputDataType must be 'double' or 'single'", fn),
@@ -21,7 +21,7 @@ ValueType parseModOutDt(const Value &val, const char *fn)
                 0, 0, fn, "", keel::format("numkit:{}:BadOutType", fn));
 }
 
-void parseDemodOutDt(const Value &val, const char *fn, DemodNvOpts &out)
+void parseDemodOutDt(const Value &val, keel::StringRef fn, DemodNvOpts &out)
 {
     if (!val.isText())
         throw Error(keel::format("{}: OutputDataType must be a string", fn),
@@ -43,7 +43,7 @@ void parseDemodOutDt(const Value &val, const char *fn, DemodNvOpts &out)
                 0, 0, fn, "", keel::format("numkit:{}:BadOutType", fn));
 }
 
-void checkOutDtCompatible(const DemodNvOpts &opts, const char *fn)
+void checkOutDtCompatible(const DemodNvOpts &opts, keel::StringRef fn)
 {
     if (!opts.hasOutType || opts.outTypeFullPrec) return;
     const bool isLlr = (opts.outKind == DemodOutKind::Llr || opts.outKind == DemodOutKind::ApproxLlr);
@@ -54,7 +54,7 @@ void checkOutDtCompatible(const DemodNvOpts &opts, const char *fn)
 
 } // namespace
 
-stem::comm::SymbolOrder parseSymbolOrderStrict(keel::StringRef s, const char *fn)
+stem::comm::SymbolOrder parseSymbolOrderStrict(keel::StringRef s, keel::StringRef fn)
 {
     if (s.equals_ignore_ascii_case("bin")) return stem::comm::SymbolOrder::Binary;
     if (s.equals_ignore_ascii_case("gray")) return stem::comm::SymbolOrder::Gray;
@@ -70,7 +70,7 @@ Value castOutputDataType(const Value &v, ValueType target, keel::Allocator *mr)
     return numkit::coerce::narrowDoubleToType(v, target, mr);
 }
 
-keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn)
+keel::usize bitsPerSymbolPow2(keel::usize mTotal, keel::StringRef fn)
 {
     if (mTotal < 2u || !keel::is_power_of_two(mTotal))
         throw Error(keel::format("{}: constellation size must be a power of 2 (>= 2) in bit/LLR mode", fn),
@@ -78,7 +78,7 @@ keel::usize bitsPerSymbolPow2(keel::usize mTotal, const char *fn)
     return keel::as<keel::usize>(keel::countr_zero(mTotal));
 }
 
-void parseModNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, bool allowOutDt, ModNvOpts &out)
+void parseModNv(keel::ArrayRef<Value> nv, keel::StringRef fn, bool allowUap, bool allowOutDt, ModNvOpts &out)
 {
     if (nv.empty()) return;
     argcheck::ArgParser parser(nv, fn, 3u);
@@ -105,7 +105,7 @@ void parseModNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, bool al
     }, keel::format("numkit:{}:BadNV", fn));
 }
 
-void parseDemodNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, DemodNvOpts &out)
+void parseDemodNv(keel::ArrayRef<Value> nv, keel::StringRef fn, bool allowUap, DemodNvOpts &out)
 {
     if (!nv.empty()) {
         argcheck::ArgParser parser(nv, fn, 3u);
@@ -143,7 +143,7 @@ void parseDemodNv(keel::ArrayRef<Value> nv, const char *fn, bool allowUap, Demod
     checkOutDtCompatible(out, fn);
 }
 
-Value packBits2D(const Value &bits, keel::usize bps, const char *fn, keel::Allocator *mr)
+Value packBits2D(const Value &bits, keel::usize bps, keel::StringRef fn, keel::Allocator *mr)
 {
     if ((!bits.isNumeric() && !bits.isLogical()) || bits.isComplex())
         throw Error(keel::format("{}: bit input must be real numeric or logical", fn),
@@ -175,7 +175,7 @@ Value packBits2D(const Value &bits, keel::usize bps, const char *fn, keel::Alloc
 }
 
 Value demodConstellation(const Value &y, keel::ArrayRef<keel::c64> constellation,
-                           const DemodNvOpts &opts, const char *fn, keel::Allocator *mr)
+                           const DemodNvOpts &opts, keel::StringRef fn, keel::Allocator *mr)
 {
     if (!y.isNumeric())
         throw Error(keel::format("{}: input signal must be numeric", fn),

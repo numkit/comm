@@ -23,8 +23,8 @@ stem::comm::SnrModeEx toSnrMode(keel::StringRef m) noexcept
     return stem::comm::SnrModeEx::Snr;
 }
 
-bool parseBoolFlag(const Value &v, const char *posFlag, const char *negFlag,
-                   const char *fn, const char *msg)
+bool parseBoolFlag(const Value &v, keel::StringRef posFlag, keel::StringRef negFlag,
+                   keel::StringRef fn, keel::StringRef msg)
 {
     if (!v.isText()) throw Error(msg, 0, 0, fn, "", keel::format("numkit:{}:flag", fn));
     const keel::String low = detail::toLowerAscii(v.toString());

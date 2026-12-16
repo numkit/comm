@@ -10,7 +10,7 @@ namespace numkit::comm {
 namespace {
 
 void parseOversampPair(const Value &keyVal, const Value &numVal, const Value &trailing,
-                       const char *fn, keel::f64 &osOut)
+                       keel::StringRef fn, keel::f64 &osOut)
 {
     if (!trailing.isUnset() && !trailing.isEmpty())
         throw Error(keel::format("{}: unexpected trailing arguments", fn),
@@ -74,15 +74,15 @@ void parseOfdmDemodOpts(const Value &a4, const Value &a5, const Value &a6, const
     parseOversampPair(a7, a8, Value(), "ofdmdemod", osOut);
 }
 
-keel::Array<keel::usize> convertIdx1To0(const Value &v, keel::usize nfft, const char *fn, keel::ArenaTemp &scratch)
+keel::Array<keel::usize> convertIdx1To0(const Value &v, keel::usize nfft, keel::StringRef fn, keel::ArenaTemp &scratch)
 {
     if (v.isEmpty()) return keel::Array<keel::usize>(scratch.allocator());
     const auto dv = coerce::viewDouble(v, scratch);
     keel::Array<keel::usize> out(dv.size(), 0u, scratch.allocator());
     detail::throwIfErr(
         stem::comm::convert_ofdm_indices_1to0(dv, nfft, out.as_mut_ref()),
-        fn, keel::format("numkit:{}:BadSubcIdx", fn).c_str(),
-        keel::format("{}: subcarrier indices must be integers in [1, Nfft]", fn).c_str());
+        fn, keel::format("numkit:{}:BadSubcIdx", fn).as_ref(),
+        keel::format("{}: subcarrier indices must be integers in [1, Nfft]", fn).as_ref());
     return out;
 }
 

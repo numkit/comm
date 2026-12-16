@@ -145,7 +145,7 @@ void dbpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::M
     outs[0] = keel::move(y);
 }
 
-BuiltinClass makeDbpskClass(const char *clsName, bool isDemod)
+BuiltinClass makeDbpskClass(keel::StringRef clsName, bool isDemod)
 {
     BuiltinClass cls;
     cls.name = keel::String::from(clsName);
@@ -234,7 +234,7 @@ void qpskStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
     outs[0] = keel::move(y);
 }
 
-BuiltinClass makeQpskClass(const char *clsName, bool isDemod)
+BuiltinClass makeQpskClass(keel::StringRef clsName, bool isDemod)
 {
     BuiltinClass cls;
     cls.name = keel::String::from(clsName);

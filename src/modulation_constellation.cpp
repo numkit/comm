@@ -10,7 +10,7 @@ namespace numkit::comm {
 namespace {
 
 void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings, keel::usize nTot,
-                   const char *fn, bool isMod, Value &po, Value &mp,
+                   keel::StringRef fn, bool isMod, Value &po, Value &mp,
                    detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts,
                    keel::Allocator *mr)
 {
@@ -70,7 +70,7 @@ void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings
             ? stem::comm::apsk_contourwise_gray_mapping(rings, grayMap.as_mut_ref())
             : stem::comm::apsk_gray_mapping_strict(rings, grayMap.as_mut_ref());
         detail::throwIfErr(
-            err, fn, keel::format("numkit:{}:BadMapping", fn).c_str(),
+            err, fn, keel::format("numkit:{}:BadMapping", fn).as_ref(),
             mapKind == ApskMapKind::EqualGray
                 ? "apsk: 'gray' SymbolMapping requires equal power-of-2 ring sizes"
                 : "apsk: 'contourwise-gray' requires ring sizes divisible by 4 and power-of-2 total M");
@@ -80,7 +80,7 @@ void parseApskTail(keel::ArrayRef<Value> opts, keel::ArrayRef<keel::usize> rings
 
 keel::Array<keel::c64> buildApskConstellation(
     const Value &mVal, const Value &radiiVal, keel::ArrayRef<Value> opts,
-    const char *fn, bool isMod, detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts,
+    keel::StringRef fn, bool isMod, detail::ModNvOpts *modOpts, detail::DemodNvOpts *demodOpts,
     keel::ArenaTemp &scratch, keel::Allocator *mr)
 {
     if (!mVal.isNumeric() || mVal.isComplex() || !radiiVal.isNumeric() || radiiVal.isComplex())
@@ -134,7 +134,7 @@ keel::Array<keel::c64> buildApskConstellation(
     return keel::move(*res);
 }
 
-Value scaleConstellationUnitPower(const Value &c, const char *fn, keel::Allocator *mr)
+Value scaleConstellationUnitPower(const Value &c, keel::StringRef fn, keel::Allocator *mr)
 {
     if (!c.isNumeric())
         throw Error(keel::format("{}: constellation must be numeric", fn),

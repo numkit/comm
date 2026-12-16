@@ -9,7 +9,7 @@ namespace numkit::comm {
 
 namespace {
 
-bool parseMsbFlag(const Value &v, const char *who)
+bool parseMsbFlag(const Value &v, keel::StringRef who)
 {
     if (!v.isText())
         throw Error(keel::format("{}: flag must be 'left-msb' or 'right-msb'", who),

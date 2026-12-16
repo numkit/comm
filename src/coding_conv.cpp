@@ -29,7 +29,7 @@ bool isPow2Int(keel::f64 v) noexcept
 bool checkTrellisDetail(const Value &t, keel::Allocator *alloc, TrellisBuffers *outTb,
                         keel::String *outErr)
 {
-    auto fail = [&](const char *msg) {
+    auto fail = [&](keel::StringRef msg) {
         if (outErr) *outErr = keel::String::from(msg);
         return false;
     };
@@ -89,7 +89,7 @@ bool checkTrellisDetail(const Value &t, keel::Allocator *alloc, TrellisBuffers *
     return true;
 }
 
-TrellisBuffers readTrellis(const Value &t, const char *who, keel::Allocator *alloc)
+TrellisBuffers readTrellis(const Value &t, keel::StringRef who, keel::Allocator *alloc)
 {
     TrellisBuffers tb;
     keel::String errMsg;
@@ -100,7 +100,7 @@ TrellisBuffers readTrellis(const Value &t, const char *who, keel::Allocator *all
     return tb;
 }
 
-keel::Array<keel::u8> toBinaryU8(const Value &v, const char *who, const char *id,
+keel::Array<keel::u8> toBinaryU8(const Value &v, keel::StringRef who, keel::StringRef id,
                                  keel::ArenaTemp &scratch)
 {
     if (!v.isNumeric() && !v.isLogical())
@@ -114,7 +114,7 @@ keel::Array<keel::u8> toBinaryU8(const Value &v, const char *who, const char *id
 }
 
 keel::usize parseNonnegScalarInt(const Value &v, keel::usize lo, keel::usize hi,
-                                 const char *who, const char *id, const char *msg)
+                                 keel::StringRef who, keel::StringRef id, keel::StringRef msg)
 {
     if (!v.isNumeric() || !v.isScalar()) throw Error(msg, 0, 0, who, "", id);
     const keel::f64 d = v.toScalar();

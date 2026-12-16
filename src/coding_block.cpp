@@ -9,7 +9,7 @@ namespace numkit::comm {
 
 namespace {
 
-void parseCodingMethod(keel::StringRef method, keel::String &base, bool &decimal, const char *who)
+void parseCodingMethod(keel::StringRef method, keel::String &base, bool &decimal, keel::StringRef who)
 {
     const keel::String m = detail::toLowerAscii(method);
     decimal = m.contains("decimal");
@@ -20,7 +20,7 @@ void parseCodingMethod(keel::StringRef method, keel::String &base, bool &decimal
                      0, 0, who, "", keel::format("numkit:{}:method", who));
 }
 
-void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k, const Value &opt, const char *who,
+void buildCodeMatrices(keel::StringRef base, keel::i64 n, keel::i64 k, const Value &opt, keel::StringRef who,
                        keel::Array<keel::u8> &genCol, keel::Array<keel::u8> &hCol, keel::Allocator *alloc)
 {
     if (base == "hamming") {

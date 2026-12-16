@@ -10,7 +10,7 @@ namespace numkit::comm {
 namespace {
 
 void scrambleImpl(const Value &x, const Value &poly, const Value &initState,
-                  const char *fn, bool descrambleMode, Value &out, keel::Allocator *mr)
+                  keel::StringRef fn, bool descrambleMode, Value &out, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto xBits = coerce::toLogicalArray(x, scratch.allocator());
@@ -160,7 +160,7 @@ Value descrambler(const Value &x, const Value &poly, const Value &init, keel::Al
 
 namespace {
 
-void prepareErrComparison(const Value &x, const Value &y, const Value &flg, const char *fn,
+void prepareErrComparison(const Value &x, const Value &y, const Value &flg, keel::StringRef fn,
                           keel::usize &outR, keel::usize &outC, stem::comm::ErrCmpMode &mode)
 {
     if ((!x.isNumeric() && !x.isLogical()) || (!y.isNumeric() && !y.isLogical()) ||

@@ -101,7 +101,7 @@ void rcosStepImpl(Value &self, keel::ArrayRef<Value> args, keel::usize, keel::Mu
     outs[0] = keel::move(y);
 }
 
-BuiltinClass makeRaisedCosineClass(const char *clsName, bool isRx)
+BuiltinClass makeRaisedCosineClass(keel::StringRef clsName, bool isRx)
 {
     BuiltinClass cls;
     cls.name = keel::String::from(clsName);
