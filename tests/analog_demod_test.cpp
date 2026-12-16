@@ -6,7 +6,7 @@
 // bugs/signal/hilbert-nonpow2.)
 
 #include <numkit/bundle/standard_engine.hpp>
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <gtest/gtest.h>
 
 using namespace numkit;

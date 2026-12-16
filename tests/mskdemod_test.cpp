@@ -6,7 +6,7 @@
 // last of the five demodulators).
 
 #include <numkit/bundle/standard_engine.hpp>
-#include <numkit/core/engine.hpp>
+#include <numkit/engine/engine.hpp>
 #include <gtest/gtest.h>
 
 class MskdemodTest : public ::testing::Test {
