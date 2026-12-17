@@ -371,7 +371,7 @@ Value mil188qammod(const Value &x, const Value &m, keel::ArrayRef<Value> opts, k
 {
     if (!opts.empty()) argcheck::checkNargin(2u + opts.size(), 2u, 10u, "mil188qammod");
     const keel::i32 mVal = parseOrderPow2(m, 16, true, "mil188qammod");
-    argcheck::expectedOneOf(keel::as<keel::f64>(mVal), {16, 32, 64, 256}, 2, "M", "mil188qammod");
+    keel::discard(argcheck::expectedOneOf(keel::as<keel::f64>(mVal), {16, 32, 64, 256}, 2, "M", "mil188qammod"));
 
     detail::ModNvOpts nvOpts;
     detail::parseModNv(opts, "mil188qammod", true, true, nvOpts);
@@ -394,7 +394,7 @@ Value mil188qammod(const Value &x, const Value &m, keel::ArrayRef<Value> opts, k
 Value mil188qamdemod(const Value &y, const Value &m, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
     const keel::i32 mVal = parseOrderPow2(m, 16, true, "mil188qamdemod");
-    argcheck::expectedOneOf(keel::as<keel::f64>(mVal), {16, 32, 64, 256}, 2, "M", "mil188qamdemod");
+    keel::discard(argcheck::expectedOneOf(keel::as<keel::f64>(mVal), {16, 32, 64, 256}, 2, "M", "mil188qamdemod"));
 
     detail::DemodNvOpts nvOpts;
     detail::parseDemodNv(opts, "mil188qamdemod", true, nvOpts);
