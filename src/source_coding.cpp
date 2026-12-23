@@ -198,10 +198,10 @@ Value arithdeco(const Value &code, const Value &counts, const Value &len, keel::
     const bool row = isRowVec(code);
     Value out = Value::matrixUninit(row ? 1u : outLen, row ? outLen : 1u, ValueType::DOUBLE, mr);
     if (outLen > 0u) {
-        keel::vmath::convert(seqIdx.as_ref(), keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), outLen));
-        keel::Array<keel::f64> ones(outLen, 1.0, scratch.allocator());
-        keel::vmath::add(keel::ArrayRef<keel::f64>(out.data<keel::f64>(), outLen), ones.as_ref(),
-                         keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), outLen));
+        keel::f64 *dst = out.dataMut<keel::f64>();
+        for (keel::usize i = 0u; i < outLen; ++i) {
+            dst[i] = keel::as<keel::f64>(seqIdx[i]) + 1.0;
+        }
     }
     return out;
 }

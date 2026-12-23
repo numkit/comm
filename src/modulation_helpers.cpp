@@ -75,7 +75,7 @@ keel::usize bitsPerSymbolPow2(keel::usize mTotal, keel::StringRef fn)
     if (mTotal < 2u || !keel::is_power_of_two(mTotal))
         throw Error(keel::format("{}: constellation size must be a power of 2 (>= 2) in bit/LLR mode", fn),
                     0, 0, fn, "", keel::format("numkit:{}:NotPow2", fn));
-    return keel::as<keel::usize>(keel::countr_zero(mTotal));
+    return keel::as<keel::usize>(keel::countr_zero(keel::as<keel::u64>(mTotal)));
 }
 
 void parseModNv(keel::ArrayRef<Value> nv, keel::StringRef fn, bool allowUap, bool allowOutDt, ModNvOpts &out)

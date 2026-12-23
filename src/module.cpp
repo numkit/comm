@@ -130,6 +130,7 @@ void install(PluginContext &ctx)
 
 } // namespace numkit::comm
 
+#if !defined(NUMKIT_STATIC_PLUGIN)
 extern "C" NUMKIT_PLUGIN_EXPORT keel::u32 numkit_plugin_abi_version() noexcept
 {
     return NUMKIT_PLUGIN_ABI_VERSION;
@@ -143,3 +144,4 @@ extern "C" NUMKIT_PLUGIN_EXPORT bool numkit_plugin_init(numkit::PluginContext &c
     numkit::comm::install(ctx);
     return true;
 }
+#endif

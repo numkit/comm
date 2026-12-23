@@ -35,7 +35,7 @@ if(NOT TARGET numkit_value)
     endif()
 endif()
 
-if(NOT TARGET numkit_value_c AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../value/src/c_api.cpp")
+if(NOT EMSCRIPTEN AND NOT NUMKIT_STATIC_PLUGINS AND NOT TARGET numkit_value_c AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../value/src/c_api.cpp")
     add_library(numkit_value_c SHARED "${CMAKE_CURRENT_SOURCE_DIR}/../value/src/c_api.cpp")
     add_library(numkit::value_c ALIAS numkit_value_c)
     target_compile_definitions(numkit_value_c PRIVATE NUMKIT_VALUE_C_BUILD=1)
@@ -76,7 +76,7 @@ if(NOT TARGET stem::comm)
     FetchContent_Declare(
         stem_comm
         GIT_REPOSITORY https://github.com/stemcpp/comm.git
-        GIT_TAG        052e2552e6764eaba0812160dcd294c4e0cc54d1
+        GIT_TAG        bcfa2a9e6f08be9913151054613d26578289873b
     )
     FetchContent_MakeAvailable(stem_comm)
 endif()
@@ -102,24 +102,45 @@ set(COMM_SOURCES
     src/system_objects_sync.cpp
 )
 
-# Shared plugin module
-add_library(numkit_comm SHARED ${COMM_SOURCES})
-add_library(numkit::comm ALIAS numkit_comm)
+if(EMSCRIPTEN OR NUMKIT_STATIC_PLUGINS)
+    list(REMOVE_ITEM COMM_SOURCES src/c_api.cpp)
+    add_library(numkit_comm STATIC ${COMM_SOURCES})
+    add_library(numkit::comm ALIAS numkit_comm)
+    target_compile_definitions(numkit_comm
+        PUBLIC NUMKIT_COMM_STATIC=1
+        PRIVATE NUMKIT_PLUGIN_BUILD=1 NUMKIT_STATIC_PLUGIN=1
+    )
+    target_include_directories(numkit_comm
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_link_libraries(numkit_comm
+        PUBLIC numkit_value numkit_sys
+        PRIVATE stem::comm
+    )
+else()
+    # Shared plugin module
+    add_library(numkit_comm SHARED ${COMM_SOURCES})
+    add_library(numkit::comm ALIAS numkit_comm)
 
-target_compile_definitions(numkit_comm PRIVATE NUMKIT_PLUGIN_BUILD=1)
+    target_compile_definitions(numkit_comm PRIVATE NUMKIT_PLUGIN_BUILD=1)
 
-target_include_directories(numkit_comm
-    PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
+    target_include_directories(numkit_comm
+        PUBLIC
+            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include>
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
 
-target_link_libraries(numkit_comm
-    PUBLIC numkit_value numkit_sys numkit_value_c
-    PRIVATE stem::comm
-)
+    target_link_libraries(numkit_comm
+        PUBLIC numkit_value numkit_sys numkit_value_c
+        PRIVATE stem::comm
+    )
+endif()
 if(TARGET stem::specfun)
     target_link_libraries(numkit_comm PRIVATE stem::specfun)
 endif()
