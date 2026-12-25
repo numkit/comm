@@ -196,14 +196,7 @@ Value arithdeco(const Value &code, const Value &counts, const Value &len, keel::
         stem::comm::arith_decode(cbits.as_ref(), cnt.as_ref(), outLen, seqIdx.as_mut_ref(), scratch.allocator()),
         "arithdeco", "numkit:arithdeco:Decode", "arithdeco: decoding failed");
     const bool row = isRowVec(code);
-    Value out = Value::matrixUninit(row ? 1u : outLen, row ? outLen : 1u, ValueType::DOUBLE, mr);
-    if (outLen > 0u) {
-        keel::f64 *dst = out.dataMut<keel::f64>();
-        for (keel::usize i = 0u; i < outLen; ++i) {
-            dst[i] = keel::as<keel::f64>(seqIdx[i]) + 1.0;
-        }
-    }
-    return out;
+    return numkit::fromIndices0Based(seqIdx.as_ref(), row, mr);
 }
 
 void quantiz(const Value &sig, const Value &partition, const Value &codebook,
