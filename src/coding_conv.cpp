@@ -58,7 +58,7 @@ bool checkTrellisDetail(const Value &t, keel::Allocator *alloc, TrellisBuffers *
     const keel::usize in = keel::as<keel::usize>(nI);
     const keel::usize ou = keel::as<keel::usize>(nO);
     const keel::usize sn = keel::as<keel::usize>(nS);
-    if (nsV->dims().ndim() > 2u || ouV->dims().ndim() > 2u ||
+    if (nsV->dims().ndim() > 2 || ouV->dims().ndim() > 2 ||
         nsV->dims().rows() != sn || nsV->dims().cols() != in ||
         ouV->dims().rows() != sn || ouV->dims().cols() != in)
         return fail("Trellis nextStates and outputs dimensions must equal [numStates, numInputSymbols].");
@@ -166,7 +166,7 @@ Value poly2trellis(const Value &constraintLength, const Value &codeGenerator,
         throw Error("poly2trellis: ConstraintLength must be a non-empty numeric vector",
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:K");
     const keel::usize k = constraintLength.numel();
-    if (!codeGenerator.isNumeric() || codeGenerator.isEmpty() || codeGenerator.dims().ndim() > 2u ||
+    if (!codeGenerator.isNumeric() || codeGenerator.isEmpty() || codeGenerator.dims().ndim() > 2 ||
         codeGenerator.dims().rows() != k || codeGenerator.dims().cols() == 0u)
         throw Error("poly2trellis: CodeGenerator must be a k-by-n matrix matching ConstraintLength",
                     0, 0, "poly2trellis", "", "numkit:poly2trellis:gen");

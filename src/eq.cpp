@@ -167,7 +167,7 @@ void prepareErrComparison(const Value &x, const Value &y, const Value &flg, keel
         x.isComplex() || y.isComplex())
         throw Error(keel::format("{}: inputs must be real numeric or logical arrays", fn),
                     0, 0, fn, "", keel::format("numkit:{}:type", fn));
-    if (x.dims().ndim() > 2u || y.dims().ndim() > 2u)
+    if (x.dims().ndim() > 2 || y.dims().ndim() > 2)
         throw Error(keel::format("{}: inputs must be 2-D", fn),
                     0, 0, fn, "", keel::format("numkit:{}:size", fn));
     const keel::usize rx = x.dims().rows(), cx = x.dims().cols();

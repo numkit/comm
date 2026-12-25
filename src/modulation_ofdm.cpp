@@ -105,7 +105,7 @@ Value ofdmmod(const Value &x, const Value &nfft, const Value &cplen,
     const auto &xd = x.dims();
     const keel::usize nData = xd.rows();
     const keel::usize nSym = xd.cols();
-    const keel::usize nTx = (xd.ndim() > 2u) ? xd.pages() : 1u;
+    const keel::usize nTx = (xd.ndim() > 2) ? xd.pages() : 1u;
     if (x.numel() != nData * nSym * nTx || nData == 0u || nSym == 0u)
         throw Error("ofdmmod: input grid must be 2-D or 3-D numeric", 0, 0, "ofdmmod", "", "numkit:ofdmmod:size");
 

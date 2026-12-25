@@ -32,7 +32,7 @@ Value bit2int(const Value &x, const Value &n, const Value &msbFirst, const Value
         throw Error("bit2int: n must be in 1..64", 0, 0, "bit2int", "", "numkit:bit2int:BadN");
     if (!x.isNumeric() && !x.isLogical())
         throw Error("bit2int: x must be numeric or logical", 0, 0, "bit2int", "", "numkit:bit2int:BadX");
-    if (x.dims().ndim() > 2u)
+    if (x.dims().ndim() > 2)
         throw Error("bit2int: x must be 2-D", 0, 0, "bit2int", "", "numkit:bit2int:Not2D");
 
     bool msb = true;
@@ -89,7 +89,7 @@ Value int2bit(const Value &x, const Value &n, const Value &msbFirst, keel::Alloc
         throw Error("int2bit: n must be in 1..64", 0, 0, "int2bit", "", "numkit:int2bit:BadN");
     if (!x.isNumeric() && !x.isLogical())
         throw Error("int2bit: x must be numeric or logical", 0, 0, "int2bit", "", "numkit:int2bit:BadX");
-    if (x.dims().ndim() > 2u)
+    if (x.dims().ndim() > 2)
         throw Error("int2bit: x must be 2-D", 0, 0, "int2bit", "", "numkit:int2bit:Not2D");
 
     const bool msb = !msbFirst.isEmpty() ? msbFirst.toBool() : true;
