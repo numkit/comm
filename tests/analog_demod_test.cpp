@@ -5,7 +5,7 @@
 // MATLAB R2025b. (These depend on the length-N hilbert — see
 // bugs/signal/hilbert-nonpow2.)
 
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <numkit/engine/engine.hpp>
 #include <gtest/gtest.h>
 
@@ -14,7 +14,7 @@ using namespace numkit;
 class AnalogDemodTest : public ::testing::Test
 {
 public:
-    StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     void SetUp() override
     {
                 engine.eval("fs=100; fc=10; t=(0:fs-1)'/fs; m=cos(2*pi*1*t);");

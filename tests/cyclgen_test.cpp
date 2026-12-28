@@ -4,7 +4,7 @@
 // matrices from the MATLAB R2025b probe (cyclgen(7,[1 0 1 1])).
 
 #include <numkit/comm.hpp>
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <gtest/gtest.h>
 
 using namespace numkit;
@@ -12,7 +12,7 @@ using namespace numkit;
 class CyclgenTest : public ::testing::Test
 {
 public:
-    StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     void SetUp() override {}
     Value eval(const std::string &c) { return engine.eval(c); }
     double evalScalar(const std::string &c) { return eval(c).toScalar(); }

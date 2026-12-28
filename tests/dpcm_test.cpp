@@ -4,7 +4,7 @@
 // Code Modulation encoder + decoder. Bit-equal with MATLAB R2025b
 // on the standard probe (1st-order predictor, 6-bin codebook).
 
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <gtest/gtest.h>
 
 using namespace numkit;
@@ -12,7 +12,7 @@ using namespace numkit;
 class DpcmTest : public ::testing::Test
 {
 public:
-    StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     void SetUp() override {}
     Value eval(const std::string &c) { return engine.eval(c); }
     double evalScalar(const std::string &c) { return eval(c).toScalar(); }

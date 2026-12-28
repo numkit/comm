@@ -5,13 +5,13 @@
 // Verified vs MATLAB R2025b. Fixes bugs/comm/analog-demodulators.md (the
 // last of the five demodulators).
 
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <numkit/engine/engine.hpp>
 #include <gtest/gtest.h>
 
 class MskdemodTest : public ::testing::Test {
 public:
-    numkit::StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     void SetUp() override {}
     numkit::Value eval(const std::string &c) { return engine.eval(c); }
     double evalScalar(const std::string &c) { return eval(c).toScalar(); }

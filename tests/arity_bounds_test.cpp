@@ -8,7 +8,7 @@
 // descrambler — System objects in R2025b) guard the nk-only contract.
 // A second fixture pins the newly implemented R2025b short forms.
 
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <numkit/engine/engine.hpp>
 #include <numkit/value/error.hpp>
 #include <gtest/gtest.h>
@@ -112,7 +112,7 @@ std::string callExpr(const Case &c)
 class CommArityBoundsTest : public ::testing::TestWithParam<Case>
 {
 public:
-    numkit::StandardEngine engine;
+    numkit::test_support::TestEngine engine;
 };
 
 TEST_P(CommArityBoundsTest, RejectsMaxPlusOne)
@@ -135,7 +135,7 @@ INSTANTIATE_TEST_SUITE_P(CommArityBounds, CommArityBoundsTest,
 class CommArityFormsTest : public ::testing::Test
 {
 public:
-    numkit::StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     numkit::Value eval(const std::string &c) { return engine.eval(c); }
     double evalScalar(const std::string &c) { return eval(c).toScalar(); }
     void expectError(const std::string &code, const std::string &id)

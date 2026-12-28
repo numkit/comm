@@ -6,7 +6,7 @@
 // Bit codes are non-unique (Huffman tie-breaking), so we focus on
 // round-trip identity rather than literal bit patterns.
 
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <gtest/gtest.h>
 
 using namespace numkit;
@@ -14,7 +14,7 @@ using namespace numkit;
 class HuffmanCodecTest : public ::testing::Test
 {
 public:
-    StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     void SetUp() override {}
     Value eval(const std::string &c) { return engine.eval(c); }
     double evalScalar(const std::string &c) { return eval(c).toScalar(); }

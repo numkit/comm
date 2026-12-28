@@ -3,7 +3,7 @@
 // Regression guard for randerr() — random binary error matrix.
 // Bit-equal with MATLAB R2025b when seeded.
 
-#include <numkit/bundle/standard_engine.hpp>
+#include "test_engine.hpp"
 #include <gtest/gtest.h>
 
 using namespace numkit;
@@ -11,7 +11,7 @@ using namespace numkit;
 class RanderrTest : public ::testing::Test
 {
 public:
-    StandardEngine engine;
+    numkit::test_support::TestEngine engine;
     void SetUp() override {}
     Value eval(const std::string &c) { return engine.eval(c); }
     double evalScalar(const std::string &c) { return eval(c).toScalar(); }
